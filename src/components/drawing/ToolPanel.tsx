@@ -52,7 +52,7 @@ function drawBrush(ctx: CanvasRenderingContext2D, slug: string, color: string) {
   bristles.closePath();
   ctx.fillStyle = "#ffffff";
   ctx.fill(bristles);
-  ctx.fillStyle = patternFor(ctx, slug, color, 0.8);
+  ctx.fillStyle = patternFor(ctx, slug, color, 0.8, true);
   ctx.fill(bristles);
   ctx.save();
   ctx.clip(bristles);
@@ -178,7 +178,7 @@ function PatternDot({ slug, color, size }: { slug: string; color: string; size: 
     ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
-    ctx.fillStyle = patternFor(ctx, slug, color, 0.5);
+    ctx.fillStyle = patternFor(ctx, slug, color, 0.5, true);
     ctx.fill();
   }, [slug, color, size, texturesLoaded]);
   return (

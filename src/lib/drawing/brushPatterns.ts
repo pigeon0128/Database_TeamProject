@@ -61,6 +61,154 @@ function textureImage(slug: string) {
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
+/** 이음매를 만드는 겹침 띠의 폭 (그림 가로·세로에 대한 비율). 타일은 이만큼 작아진다 */
+const SEAM_OVERLAP = 0.2;
+/** 무늬 그림에서 찾은 이음매 양옆으로 이만큼(픽셀) 부드럽게 섞는다 */
+const SEAM_FEATHER = 10;
+/** 이음매 경로가 한 줄 나아갈 때 옆으로 비켜 갈 수 있는 칸 수 (그림을 돌아 지나가게) */
+const SEAM_STEP = 4;
+/** 또렷한 픽셀(흐리게 한 그림과 많이 다른 픽셀)이 이 비율보다 많으면 무늬 그림으로 본다 */
+const DETAILED_SHARE = 0.12;
+/** 무늬 그림의 바탕 밝기 변화(그라데이션)만 남기는 흐림 정도 (픽셀, 무늬보다 훨씬 크게) */
+const BACKDROP_BLUR = 48;
+const seamlessTiles = new Map<string, HTMLCanvasElement>();
+
+const smooth = (x: number) => x * x * (3 - 2 * x);
+
+/**
+ * 과일·행성처럼 또렷한 무늬가 있는 그림인지 (아니면 은하수·반짝이처럼 색이 부드럽게 번지는 그림).
+ * 그림을 흐리게 한 것과 원래 그림이 많이 다른 픽셀의 비율로 판단한다.
+ */
+function isDetailed(img: HTMLImageElement) {
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const pixels = (filter: string) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.filter = filter;
+    g.drawImage(img, 0, 0);
+    return g.getImageData(0, 0, w, h).data;
+  };
+  const sharp = pixels("none");
+  const blurred = pixels("blur(16px)");
+  let detailed = 0;
+  let total = 0;
+  // 가장자리는 흐림이 바깥 투명색을 섞어 빼고, 3픽셀마다 본다
+  for (let y = 40; y < h - 40; y += 3)
+    for (let x = 40; x < w - 40; x += 3) {
+      const i = (y * w + x) * 4;
+      const d = Math.abs(sharp[i] - blurred[i]) + Math.abs(sharp[i + 1] - blurred[i + 1]) + Math.abs(sharp[i + 2] - blurred[i + 2]);
+      if (d > 40) detailed++;
+      total++;
+    }
+  return detailed > total * DETAILED_SHARE;
+}
+
+/**
+ * 그림의 한쪽 방향(가로 또는 세로)을 이어 깔아도 이음줄이 안 보이게 한다.
+ * 끝의 band 폭을 잘라 내고, 그 끝 부분(A)을 처음 부분(B) 위에 겹쳐 띠 처음은 A, 띠 끝은 B 가 되게 한다.
+ * 그러면 타일 끝(원래 그림의 len-band 직전)과 다음 타일의 처음(A = 원래 그림의 len-band 자리)이 그대로 이어진다.
+ * - 부드러운 그림: 띠 전체에 걸쳐 A에서 B로 천천히 섞는다.
+ * - 무늬 그림: 섞으면 과일·행성이 반투명하게 겹쳐 보이므로, 띠 안에서 A와 B가 가장 비슷한 구불구불한 경로를 찾아
+ *   경로 앞쪽은 A·뒤쪽은 B를 쓴다 (이미지 퀼팅). 경로는 주로 바탕을 지나 무늬가 잘리지 않는다.
+ *   바탕에 밝기 그라데이션이 있으면 경로 양쪽 바탕색이 달라 보이므로, 아주 흐리게 본 바탕색은 띠 전체에 걸쳐
+ *   천천히 섞고 나머지(무늬)만 경로를 따라 바꾼다.
+ */
+function seamlessAxis(src: CanvasImageSource, w: number, h: number, horizontal: boolean, detailed: boolean) {
+  const len = horizontal ? w : h;
+  const across = horizontal ? h : w;
+  const band = Math.round(len * SEAM_OVERLAP);
+  const read = document.createElement("canvas");
+  read.width = w;
+  read.height = h;
+  const rg = read.getContext("2d", { willReadFrequently: true })!;
+  rg.drawImage(src, 0, 0);
+  const image = rg.getImageData(0, 0, w, h);
+  const data = image.data;
+  // 무늬 그림의 바탕색 (부드러운 그림은 쓰지 않아 0)
+  let backdrop: Uint8ClampedArray | null = null;
+  if (detailed) {
+    const blurred = document.createElement("canvas");
+    blurred.width = w;
+    blurred.height = h;
+    const bg = blurred.getContext("2d", { willReadFrequently: true })!;
+    bg.filter = `blur(${BACKDROP_BLUR}px)`;
+    bg.drawImage(read, 0, 0);
+    backdrop = bg.getImageData(0, 0, w, h).data;
+  }
+  const low = (i: number) => (backdrop ? backdrop[i] : 0);
+  /** 띠의 j 번째 줄, t 번째 칸의 픽셀 자리 */
+  const at = (pos: number, t: number) => (horizontal ? t * w + pos : pos * w + t) * 4;
+
+  // 칸마다 B를 쓸 비율을 정하는 이음매 자리 (부드러운 그림은 쓰지 않는다)
+  const cut = new Int32Array(across);
+  if (detailed) {
+    // 칸마다 A와 B의 색 차이 → 한쪽 끝에서 반대쪽 끝까지 차이가 가장 적은 경로 (동적 계획법)
+    const total = new Float64Array(band * across);
+    for (let t = 0; t < across; t++)
+      for (let j = 0; j < band; j++) {
+        const ia = at(len - band + j, t);
+        const ib = at(j, t);
+        // 바탕색을 뺀 무늬끼리 비교한다
+        const dr = data[ia] - low(ia) - data[ib] + low(ib);
+        const dg = data[ia + 1] - low(ia + 1) - data[ib + 1] + low(ib + 1);
+        const db = data[ia + 2] - low(ia + 2) - data[ib + 2] + low(ib + 2);
+        // 띠 양 끝에는 이음매를 두지 않는다 (섞는 폭이 띠 밖으로 나간다)
+        const edge = j < SEAM_FEATHER || j >= band - SEAM_FEATHER ? 1e9 : 0;
+        let best = 0;
+        if (t > 0) {
+          best = Infinity;
+          for (let k = Math.max(0, j - SEAM_STEP); k <= Math.min(band - 1, j + SEAM_STEP); k++) best = Math.min(best, total[(t - 1) * band + k]);
+        }
+        total[t * band + j] = dr * dr + dg * dg + db * db + edge + best;
+      }
+    let j = 0;
+    for (let k = 1; k < band; k++) if (total[(across - 1) * band + k] < total[(across - 1) * band + j]) j = k;
+    cut[across - 1] = j;
+    for (let t = across - 2; t >= 0; t--) {
+      const prev = cut[t + 1];
+      let best = prev;
+      for (let k = Math.max(0, prev - SEAM_STEP); k <= Math.min(band - 1, prev + SEAM_STEP); k++)
+        if (total[t * band + k] < total[t * band + best]) best = k;
+      cut[t] = best;
+    }
+  }
+
+  for (let t = 0; t < across; t++)
+    for (let j = 0; j < band; j++) {
+      // 바탕색(부드러운 그림은 그림 전체)은 띠 전체에 걸쳐 천천히, 무늬는 이음매 경로에서 A → B
+      const slow = smooth(j / (band - 1));
+      const toB = detailed ? smooth(Math.min(1, Math.max(0, (j - cut[t] + SEAM_FEATHER) / (2 * SEAM_FEATHER)))) : slow;
+      const ia = at(len - band + j, t);
+      const ib = at(j, t);
+      for (let c = 0; c < 3; c++) {
+        const base = low(ia + c) * (1 - slow) + low(ib + c) * slow;
+        data[ib + c] = base + (data[ia + c] - low(ia + c)) * (1 - toB) + (data[ib + c] - low(ib + c)) * toB;
+      }
+    }
+  rg.putImageData(image, 0, 0);
+
+  const out = document.createElement("canvas");
+  out.width = horizontal ? w - band : w;
+  out.height = horizontal ? h : h - band;
+  out.getContext("2d")!.drawImage(read, 0, 0);
+  return out;
+}
+
+/** 그림 브러쉬 그림을 이어 깔아도 이음줄이 생기지 않는 타일로 바꾼다 (한 번 만들고 기억한다) */
+function seamlessTexture(slug: string, img: HTMLImageElement) {
+  let tile = seamlessTiles.get(slug);
+  if (!tile) {
+    const detailed = isDetailed(img);
+    const across = seamlessAxis(img, img.naturalWidth, img.naturalHeight, true, detailed);
+    tile = seamlessAxis(across, across.width, across.height, false, detailed);
+    seamlessTiles.set(slug, tile);
+  }
+  return tile;
+}
+
 /** 그림 브러쉬의 그림을 미리 불러온다 (무늬 브러쉬면 아무것도 안 한다) */
 export function preloadBrushTexture(slug: string) {
   if (isTextureBrush(slug)) textureImage(slug);
@@ -478,13 +626,22 @@ function patternTile(slug: string, color: string) {
 }
 
 /** ctx 에서 붓 색으로 쓸 무늬. 캔버스 원점에 고정되어 획을 여러 번 나눠 그려도 무늬가 이어진다.
- *  그림 브러쉬는 기본 크기(scale = PATTERN_SCALE)에서 그림을 1:1 로 깔고, 아직 못 불러왔으면 평균색을 돌려준다. */
-export function patternFor(ctx: CanvasRenderingContext2D, slug: string, color: string, scale = PATTERN_SCALE): CanvasPattern | string {
+ *  그림 브러쉬는 기본 크기(scale = PATTERN_SCALE)에서 그림을 1:1 로 깔고, 아직 못 불러왔으면 평균색을 돌려준다.
+ *  preview: 그림 한 장 안쪽만 보이는 작은 미리보기 — 이음매 없는 타일을 만들지 않고 원본 그림을 깐다
+ *  (타일 만들기는 브러쉬마다 한 번 0.3초쯤 걸려, 브러쉬 목록 전체에 하면 화면이 멈춘다). */
+export function patternFor(
+  ctx: CanvasRenderingContext2D,
+  slug: string,
+  color: string,
+  scale = PATTERN_SCALE,
+  preview = false,
+): CanvasPattern | string {
   const texture = TEXTURE_BRUSHES[slug];
   if (texture) {
     const img = textureImage(slug);
     if (!img) return texture.fallback;
-    const pattern = ctx.createPattern(img, "repeat")!;
+    // 원본 그림은 가장자리가 서로 맞지 않아, 이어 깔 때는 이음줄이 안 보이게 고친 타일로 깐다
+    const pattern = ctx.createPattern(preview ? img : seamlessTexture(slug, img), "repeat")!;
     pattern.setTransform(new DOMMatrix().scale(scale / PATTERN_SCALE));
     return pattern;
   }

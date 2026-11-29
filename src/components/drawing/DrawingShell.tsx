@@ -1,4 +1,5 @@
 // 그리기 화면 틀: 위 툴바 / 왼쪽 도구 막대 + 가운데 그림판 + 오른쪽 도구 패널(ToolPanel, 그 아래 정보 패널) / 아래 상태 막대.
+// 1024px 미만에서는 도구 막대가 그림판 아래 가로 줄이 되고, 도구 패널은 ⚙️ 설정 버튼으로 여닫는다 (ToolDock.tsx). 그림판이 남은 폭을 다 쓴다.
 // 도구 막대: 펜 · 채우기 · 브러쉬 · 특수 브러쉬 · 지우개 · 스포이드 (색칠할 수 없는 화면에서는 펜·지우개만)
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { comboText } from "../../lib/drawing/shortcuts";
@@ -9,6 +10,7 @@ import { ToolbarButton, ToolbarDivider } from "../toolbar";
 import { CanvasControlsSlot, NARROW_SLOT, WIDE_SLOT, type SlotLayout } from "./canvasSlots";
 import { DrawingCoach, type CoachCharacter, type CoachMode } from "./DrawingCoach";
 import DrawingSceneDecor, { sideCharacters, type DrawingSceneDecorMode } from "./DrawingSceneDecor";
+import { RAIL_BUTTON_SIZE, RAIL_ICON_SIZE, RAIL_LABEL, ToolDock } from "./ToolDock";
 import { ToolPanel } from "./ToolPanel";
 import type { DrawingTools } from "./useDrawingTools";
 
@@ -33,16 +35,17 @@ export function RailButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      aria-label={label}
       title={shortcut ? `${label} (${shortcut})` : label}
-      className={`relative flex w-[4.5rem] flex-col items-center gap-1 rounded-2xl py-3 text-xs font-bold transition ${
+      className={`relative flex shrink-0 flex-col items-center rounded-2xl font-bold transition ${RAIL_BUTTON_SIZE} ${
         active ? "bg-ink text-white shadow-card" : "text-ink-muted hover:bg-sky-soft"
       }`}
     >
-      <span className="relative text-2xl leading-none">
+      <span className={`relative leading-none ${RAIL_ICON_SIZE}`}>
         {children}
         {dot && <span className="absolute -bottom-0.5 -right-1.5 h-2.5 w-2.5 rounded-full border border-white" style={{ background: dot }} aria-hidden="true" />}
       </span>
-      <span className={`whitespace-nowrap ${label.length > 4 ? "text-[11px] tracking-tight" : ""}`}>{label}</span>
+      <span className={`${RAIL_LABEL} ${label.length > 4 ? "tracking-tight lg:text-[11px]" : ""}`}>{label}</span>
     </button>
   );
 }
@@ -127,10 +130,12 @@ export function DrawingShell({
   const [coachLocked, setCoachLocked] = useState(false);
   const slotContext = useMemo(() => ({ slot: zoomSlot, layout: slotLayout, lockCoach: setCoachLocked }), [zoomSlot, slotLayout]);
   const infoOpen = !!aside && showInfo;
+  /** 좁은 화면(1024px 미만)에서 도구 패널(또는 도감 설명)이 떠 있는지 */
+  const [panelOpen, setPanelOpen] = useState(false);
   return (
     // 흰 바탕에 옅은 회색 점무늬(화이트보드 느낌), 그 위에 반투명 흰 카드와 진한 글자
     <div
-      className="relative flex h-dvh flex-col gap-3 overflow-hidden bg-[#eef7ff] p-3 text-ink"
+      className="relative flex h-dvh flex-col gap-2 overflow-hidden bg-[#eef7ff] p-2 text-ink sm:gap-3 sm:p-3"
     >
       <DorobusBackdrop />
       <DrawingSceneDecor mode={backgroundScene} />
@@ -148,33 +153,51 @@ export function DrawingShell({
         {toolbarStart}
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {aside && (
-            <ToolbarButton title={infoOpen ? "그리기 도구 보기" : "도감 설명 보기"} onClick={() => setShowInfo((v) => !v)}>
-              {infoOpen ? "🎨 그리기 도구" : "📖 도감 설명"}
+            <ToolbarButton
+              title={infoOpen ? "그리기 도구 보기" : "도감 설명 보기"}
+              onClick={() => {
+                // 좁은 화면에서는 도감 설명을 켜면 떠 있는 패널로 열고, 끄면 닫는다
+                setShowInfo(!infoOpen);
+                setPanelOpen(!infoOpen);
+              }}
+            >
+              {infoOpen ? "🎨" : "📖"} <span className="hidden sm:inline">{infoOpen ? "그리기 도구" : "도감 설명"}</span>
             </ToolbarButton>
           )}
           {toolbarEnd}
         </div>
       </header>
 
-      <div className="relative z-10 flex min-h-0 flex-1 gap-3">
-        <nav
-          aria-label="그리기 도구"
-          className="relative z-20 flex flex-col gap-1.5 self-start rounded-3xl border border-white/90 bg-white/76 p-2 shadow-card backdrop-blur-sm"
-        >
-          <RailButton label="펜" shortcut={comboText(tools.keys.brush)} active={tool === "pen"} onClick={() => setTool("pen")}>
-            ✏️
-          </RailButton>
-          {paintable && (
+      {/* 넓은 화면: 도구 막대 | 그림판 | 도구 패널 한 줄. 좁은 화면: 그림판 위, 도구 막대 아래 (ToolDock) */}
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 sm:gap-3 lg:flex-row">
+        <ToolDock
+          railLabel="그리기 도구"
+          panelLabel={infoOpen ? "도감 설명" : "도구 설정"}
+          panelWidth={infoOpen ? "lg:w-72" : undefined}
+          open={panelOpen}
+          onOpenChange={setPanelOpen}
+          settingsButton={
+            <RailButton label={infoOpen ? "도감" : "설정"} active={panelOpen} onClick={() => setPanelOpen((v) => !v)} dot={infoOpen ? undefined : paintable ? paintColor : undefined}>
+              {infoOpen ? "📖" : "⚙️"}
+            </RailButton>
+          }
+          panel={infoOpen ? aside : <ToolPanel tools={tools} />}
+          rail={
             <>
-              <RailButton label="채우기" active={tool === "fill"} onClick={() => setTool("fill")} dot={paintColor}>
-                🪣
+              <RailButton label="펜" shortcut={comboText(tools.keys.brush)} active={tool === "pen"} onClick={() => setTool("pen")}>
+                ✏️
               </RailButton>
-              <RailButton label="브러쉬" active={tool === "brush"} onClick={() => setTool("brush")} dot={paintColor}>
-                🖌️
-              </RailButton>
-              <RailButton label="특수 브러쉬" active={tool === "special"} onClick={() => setTool("special")}>
-                ✨
-              </RailButton>
+              {paintable && (
+                <>
+                  <RailButton label="채우기" active={tool === "fill"} onClick={() => setTool("fill")} dot={paintColor}>
+                    🪣
+                  </RailButton>
+                  <RailButton label="브러쉬" active={tool === "brush"} onClick={() => setTool("brush")} dot={paintColor}>
+                    🖌️
+                  </RailButton>
+                  <RailButton label="특수 브러쉬" active={tool === "special"} onClick={() => setTool("special")}>
+                    ✨
+                  </RailButton>
             </>
           )}
           <RailButton label="지우개" shortcut={comboText(tools.keys.eraser)} active={tool === "eraser"} onClick={() => setTool("eraser")}>
@@ -185,7 +208,9 @@ export function DrawingShell({
               💧
             </RailButton>
           )}
-        </nav>
+            </>
+          }
+        />
         {/* 남은 공간 안에서 비율을 지키며 그림판을 최대한 크게 */}
         <div ref={columnRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center [container-type:size]">
           <div ref={boardRef} className="relative" style={{ width: `min(100cqw, calc(100cqh * ${aspect}))` }}>
@@ -216,20 +241,6 @@ export function DrawingShell({
             )}
           </div>
         </div>
-        {/* 오른쪽: 고른 도구의 설정 (굵기, 색, 특수 브러쉬). "도감 설명"을 누르면 그 자리에 정보 패널(도감 카드)이 대신 보인다 */}
-        {infoOpen ? (
-          <aside aria-label="도감 설명" className="relative z-20 w-72 shrink-0 overflow-y-auto rounded-3xl border border-white/90 bg-white/90 p-4 shadow-card backdrop-blur-sm">
-            {aside}
-          </aside>
-        ) : (
-          <aside
-            aria-label="도구 설정"
-            className="relative z-20 w-64 shrink-0 self-start overflow-y-auto rounded-3xl border border-white/90 bg-white/90 p-4 shadow-card backdrop-blur-sm"
-            style={{ maxHeight: "100%" }}
-          >
-            <ToolPanel tools={tools} />
-          </aside>
-        )}
         {coachMode && <DrawingCoach mode={coachMode} character={coachCharacter} foldedSlot={coachSlot} compact={slotLayout !== "wide"} locked={coachLocked} />}
       </div>
 

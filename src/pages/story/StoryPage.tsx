@@ -165,7 +165,7 @@ function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps
         }
         toolbarEnd={
           <>
-            <ToolbarMenu title="채점 방법과 단축키" label="❓ 도움말" alignRight>
+            <ToolbarMenu title="채점 방법과 단축키" label={<>❓ <span className="hidden lg:inline">도움말</span></>} alignRight>
               {() => (
                 <>
                   <h2 className="mb-2 text-sm font-extrabold text-ink-muted">✏️ 이렇게 그려요</h2>
@@ -183,7 +183,7 @@ function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps
               )}
             </ToolbarMenu>
             <HoldToConfirmButton title="전체 지우기" hintText="꾹 누르고 있으면 다 지워져요" onConfirm={tools.clearAll} disabled={!tools.hasDrawing}>
-              🗑️ <span className="hidden md:inline">전체 지우기</span>
+              🗑️ <span className="hidden xl:inline">전체 지우기</span>
             </HoldToConfirmButton>
             <ToolbarMenu title="그림 저장" label="💾 저장" alignRight primary>
               {(close) => (

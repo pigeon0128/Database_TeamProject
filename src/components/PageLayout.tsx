@@ -52,7 +52,7 @@ export default function PageLayout({ title, wide, back = { path: "/", label: "�
             </>
           )}
           <h1 className="rounded-full bg-slate-50 px-5 py-2 text-lg font-black tracking-[-0.03em] sm:text-xl">{title}</h1>
-          <span className="ml-auto hidden rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-black text-blue-500 sm:block">도로버스 미니게임 · AI 화실</span>
+          <span className="ml-auto hidden rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-black text-blue-500 sm:block">도로버스 미니게임 · Doro-Si 화실</span>
         </header>
         <div className="relative">{children}</div>
       </div>

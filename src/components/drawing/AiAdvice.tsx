@@ -1,4 +1,5 @@
-// "? AI 조언": 아이가 그린 그림을 서버(/api/ai/advice)로 보내 코덱스가 짧게 조언한다 (잘한 점 · 해 볼 것 · 색 팁).
+// "? AI 조언": 아이가 그린 그림을 서버(/api/ai/advice)로 보내 코덱스가 세 가지를 말해 준다.
+//   🔍 무슨 그림 같은지 (보이는 것을 근거로 추측) → ✏️ 이렇게 해 볼까요? (이 그림에 맞춘 조언) → 🌟 잘한 점 (이 그림에서 칭찬할 점)
 // 그림판 오른쪽 위 바깥, 접힌 코덱스 도움말 버튼 위에 놓인다 (DrawingShell 의 canvasExtra).
 // 음란하거나 잔인한 그림은 서버가 거르고 "좀 더 건전한 내용으로 그려보아요."만 돌려준다 (셀은 빠지지 않는다).
 // 보내는 그림은 512px JPEG 로 줄인다 (조언에는 충분하고 빠르다). 서버는 그림을 저장하지 않는다.
@@ -12,7 +13,7 @@ const SEND_SIZE = 512;
 /** 흰색이 아닌 칸이 이 비율보다 적으면 빈 도화지로 본다 (지우개로 다 지운 경우도 포함) */
 const MIN_INK = 0.003;
 /** 빈 도화지일 때 코덱스가 하는 말 (서버에 묻지 않고, 셀도 쓰지 않는다) */
-const EMPTY_LINES = ["🖍️ 아직 빈 도화지예요!", "✏️ 무엇이든 하나 그려 보고, 다시 'AI 조언'을 눌러 보세요.", "🪄 그림을 보고 잘한 점과 더 해 볼 것을 알려 줄게요."];
+const EMPTY_LINES = ["🖍️ 아직 빈 도화지예요!", "✏️ 무엇이든 하나 그려 보고, 다시 'AI 조언'을 눌러 보세요.", "🪄 그림을 보고 무슨 그림인지 맞혀 보고, 해 볼 것과 잘한 점을 알려 줄게요."];
 
 /**
  * 그림(data URL)을 SEND_SIZE 안으로 줄인 JPEG data URL 로 만들고, 얼마나 칠해졌는지(흰색이 아닌 칸의 비율)도 잰다.
@@ -195,10 +196,17 @@ function useTypewriter(lines: string[]) {
 /** 깜빡이는 글자 끝 표시 (타자 치는 중) */
 const Caret = () => <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-sky-200" aria-hidden="true" />;
 
+/** 조언 세 칸의 이름표 (서버가 주는 순서와 같다) */
+const ADVICE_PARTS: { key: keyof AiAdvice; label: string }[] = [
+  { key: "guess", label: "🔍 무슨 그림일까?" },
+  { key: "tip", label: "✏️ 이렇게 해 볼까요?" },
+  { key: "praise", label: "🌟 잘한 점" },
+];
+
 /** 코덱스 말풍선 (도움말 안내와 같은 모양, 화면 아래 가운데). 글은 대화하듯 한 글자씩 나온다 (누르면 바로 다 나온다) */
 function AdviceBubble({ view, onClose, onRetry }: { view: View; onClose: () => void; onRetry: () => void }) {
   const lines = useMemo(() => {
-    if (view.kind === "advice") return [`🌟 ${view.advice.praise}`, `✏️ ${view.advice.tip}`, ...(view.advice.color ? [`🎨 ${view.advice.color}`] : [])];
+    if (view.kind === "advice") return ADVICE_PARTS.map((part) => view.advice[part.key]);
     if (view.kind === "empty") return EMPTY_LINES;
     if (view.kind === "blocked" || view.kind === "error") return [view.text];
     return [];
@@ -244,7 +252,24 @@ function AdviceBubble({ view, onClose, onRetry }: { view: View; onClose: () => v
           )}
         </div>
         {view.kind === "loading" && <p className="mt-2 animate-pulse text-base font-black">그림을 꼼꼼히 보고 있어요…</p>}
-        {(view.kind === "advice" || view.kind === "empty") && (
+        {view.kind === "advice" && (
+          // 세 칸: 이름표 + 코덱스의 말. 글 전체를 보이지 않게 깔아 자리를 먼저 잡고, 그 위에 타자로 나오는 글을 겹친다
+          // (두 줄로 넘어가도 말풍선 높이가 출렁이지 않게)
+          <dl className="mt-1.5 space-y-2 text-sm font-semibold leading-snug sm:text-[15px]">
+            {ADVICE_PARTS.map((part, i) => (
+              <div key={part.key}>
+                <dt className="text-[11px] font-black text-sky-300 sm:text-xs">{part.label}</dt>
+                <dd className="relative mt-0.5">
+                  <span className="invisible" aria-hidden="true">
+                    {lines[i]}
+                  </span>
+                  <span className="absolute inset-0">{typed(i)}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {view.kind === "empty" && (
           // 아직 차례가 안 온 줄도 자리를 잡아 두어 말풍선 높이가 출렁이지 않게 한다
           <ul className="mt-1.5 space-y-1.5 text-sm font-semibold leading-snug sm:text-[15px]">
             {lines.map((_, i) => (

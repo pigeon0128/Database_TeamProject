@@ -211,4 +211,5 @@ export const api = {
   aiAdviceInfo: () => request<{ cost: number; cells: number }>("GET", "/ai/advice"),
 };
 
-export type AiAdvice = { praise: string; tip: string; color: string };
+/** AI 조언: guess 무슨 그림 같은지 · tip 해 볼 것 · praise 잘한 점 (말풍선에 이 순서로 보인다) */
+export type AiAdvice = { guess: string; tip: string; praise: string };

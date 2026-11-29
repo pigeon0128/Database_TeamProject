@@ -11,7 +11,7 @@
 //   GET  /api/ai/artworks   마이룸에 넣은 AI 그림 목록 (연습실의 "마이룸 수납함" 창)
 //   DELETE /api/ai/artworks/:drawingId  마이룸에 넣은 AI 그림 지우기 (마이룸의 "그린 그림 보기"). 액자에 걸려 있으면 409
 //   PATCH  /api/ai/artworks/:drawingId  AI 그림 이름 바꾸기 { title } (1~40자)
-//   GET/POST /api/ai/advice  AI 조언 (캐릭터 그리기의 "AI 조언"): 아이가 그린 그림을 보고 짧은 조언 (AI_ADVICE_CELLS, 기본 10) → { advice, cells, cost }
+//   GET/POST /api/ai/advice  AI 조언 (캐릭터 그리기의 "AI 조언"): 아이가 그린 그림을 보고 무슨 그림 같은지 · 해 볼 것 · 잘한 점 (AI_ADVICE_CELLS, 기본 10) → { advice: { guess, tip, praise }, cells, cost }
 //   OPENAI_ADVICE_MODEL   선택. 그림을 보고 조언하는 모델 (기본 gpt-5.4-mini)
 //   OPENAI_API_KEY        필수. https://platform.openai.com/api-keys 에서 만든 키
 //   OPENAI_IMAGE_MODEL    선택. 기본 gpt-image-2
@@ -400,7 +400,11 @@ async function callOpenAI(key, endpoint, { body, json }) {
 const adviceCost = () => cellCost("AI_ADVICE_CELLS", 10);
 const adviceModel = () => process.env.OPENAI_ADVICE_MODEL || "gpt-5.4-mini";
 const UNSAFE_MESSAGE = "좀 더 건전한 내용으로 그려보아요. 🌈";
-const FALLBACK_ADVICE = { praise: "멋지게 그리고 있어요!", tip: "생각나는 걸 하나 더 그려 넣어 볼까요?", color: "좋아하는 색으로 칠해 봐요." };
+const FALLBACK_ADVICE = {
+  guess: "어떤 이야기가 숨어 있는 그림 같아요!",
+  tip: "생각나는 걸 하나 더 그려 넣어 볼까요? 좋아하는 색으로 칠해 봐도 좋아요.",
+  praise: "끝까지 집중해서 그린 게 느껴져요. 멋지게 그리고 있어요!",
+};
 /** 받는 그림 크기 상한 (data URL 글자 수). 화면이 512px JPEG 로 줄여 보내므로 보통 100KB 안쪽 */
 const MAX_ADVICE_IMAGE = 1_500_000;
 
@@ -437,12 +441,13 @@ async function moderateImage(key, image) {
 const ADVICE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["safe", "praise", "tip", "color"],
+  // 화면에 보이는 순서: guess(무슨 그림 같은지) → tip(조언) → praise(칭찬)
+  required: ["safe", "guess", "tip", "praise"],
   properties: {
     safe: { type: "boolean" },
-    praise: { type: "string" },
+    guess: { type: "string" },
     tip: { type: "string" },
-    color: { type: "string" },
+    praise: { type: "string" },
   },
 };
 
@@ -451,16 +456,20 @@ const adviceInstructions = (title) =>
     "You are CODEX, a warm drawing coach for children aged 6-12 in a Korean drawing app.",
     "Look at the child's drawing and reply ONLY in Korean, in friendly 해요체, with short sentences a child can read.",
     title ? `The child named this character "${title}". Use the name only as a hint about what they tried to draw.` : "",
-    "Return JSON with:",
-    "- praise: one specific thing they did well (one sentence, under 40 Korean characters).",
-    "- tip: ONE gentle idea to add or try next, phrased as a suggestion like '~해 볼까요?' (one sentence, under 50 characters).",
-    "- color: one coloring or background tip (one sentence, under 40 characters).",
+    "Return JSON with these three parts, in this order:",
+    "- guess: what you think the drawing shows, based on what you actually see (shapes, colors, details).",
+    "  Say it like a curious friend, e.g. '모자를 쓴 고양이가 꽃밭에 서 있는 그림 같아요!'. Mention 1-2 visible details that made you think so.",
+    "  If it is hard to tell, make a kind, playful guess instead of saying you don't know. 1-2 sentences, under 70 Korean characters.",
+    "- tip: concrete advice to make THIS drawing better, tied to what is in it (a detail to add, a shape, a background, or colors).",
+    "  Give one or two gentle ideas phrased as suggestions like '~해 볼까요?'. 1-2 sentences, under 90 Korean characters.",
+    "- praise: specific things they did well in THIS drawing (a line, an idea, a color choice, an expression), not generic praise.",
+    "  1-2 sentences, under 80 Korean characters.",
     "Never criticize harshly, never give scores, never compare with other children, never mention that you are an AI.",
     "Do not tell them to erase or redo their work. Respect their own idea.",
     "If the drawing is almost empty, encourage them to start with one big shape.",
     "- safe: false ONLY if the drawing shows sexual content, nudity, or gory, bloody or cruel violence, or self-harm.",
     "  Normal kid themes such as knights with swords, monsters, dinosaurs fighting or superheroes are safe=true.",
-    "  When safe is false, leave praise, tip and color as empty strings.",
+    "  When safe is false, leave guess, tip and praise as empty strings.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -505,11 +514,11 @@ async function askAdvice(key, image, title) {
     return { status: 400, error: UNSAFE_MESSAGE, plain: true, code: "blocked" };
   }
   const clip = (text, max) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-  const advice = { praise: clip(parsed.praise, 80), tip: clip(parsed.tip, 100), color: clip(parsed.color, 80) };
-  if (!advice.praise || !advice.tip) return { advice: FALLBACK_ADVICE };
+  const advice = { guess: clip(parsed.guess, 100), tip: clip(parsed.tip, 130), praise: clip(parsed.praise, 110) };
+  if (!advice.guess || !advice.tip || !advice.praise) return { advice: FALLBACK_ADVICE };
   // 3. 조언 글 검사: 이상하면 버리고 기본 문구 (셀은 조언 값으로 이미 냈으므로 기본 문구라도 준다)
   try {
-    const bad = await moderate(key, [advice.praise, advice.tip, advice.color].join("\n"));
+    const bad = await moderate(key, [advice.guess, advice.tip, advice.praise].join("\n"));
     if (bad.length) {
       console.warn("[ai] 조언 글 차단:", bad.join(" "));
       return { advice: FALLBACK_ADVICE };

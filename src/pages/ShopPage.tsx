@@ -83,13 +83,13 @@ const panel = "rounded-2xl border-4 border-[#F3E2C4] bg-[#2A1C17]/75 text-[#FFF8
 
 /** 오른쪽 메뉴 칸의 한 줄: 마우스를 올리면 앞에 하트가 나온다 */
 function MenuItem({ label, sub, small, onClick }: { label: string; sub?: string; small?: boolean; onClick: () => void }) {
-  // small: 종류 4개가 스크롤 없이 한 칸에 들어가게 글자와 줄 간격을 줄인다 (창 높이에 따라 작아진다)
-  const text = small ? "text-[clamp(0.8rem,2vh,1.15rem)]" : "text-[clamp(1.05rem,2.6vh,1.45rem)]";
+  // small: 종류 4개가 스크롤 없이 한 칸에 들어가게 줄 간격을 줄인다 (글자는 최대 24px, 창이 낮으면 작아진다)
+  const text = small ? "text-[clamp(0.95rem,3.2vh,1.5rem)]" : "text-[clamp(1.05rem,3.2vh,1.5rem)]";
   return (
     <button type="button" onClick={onClick} className={`group flex w-full items-center gap-2 rounded-lg px-2 text-left transition hover:bg-white/10 ${small ? "py-[clamp(0rem,0.4vh,0.25rem)]" : "py-1.5"}`}>
       <span className={`${text} text-[#E8473F] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100`} aria-hidden="true">♥</span>
       <span className={`${text} font-black leading-tight`}>{label}</span>
-      {sub && <span className="ml-auto text-[clamp(0.7rem,1.6vh,0.95rem)] font-bold text-[#F3E2C4]/70">{sub}</span>}
+      {sub && <span className={`ml-auto font-bold text-[#F3E2C4]/70 ${small ? "text-[clamp(0.8rem,2.8vh,1.5rem)]" : "text-[clamp(0.7rem,1.6vh,0.95rem)]"}`}>{sub}</span>}
     </button>
   );
 }

@@ -1,5 +1,6 @@
 // 툴바 부품: 버튼, 펼쳐지는 메뉴, 메뉴 안 버튼, 구분선, 키 모양 표시. 그리기 화면과 상관없이 어디서든 쓸 수 있다.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { RAIL_BUTTON_SIZE, RAIL_POPOVER } from "./drawing/ToolDock";
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
@@ -32,7 +33,7 @@ export function ToolbarButton({ onClick, title, children, active, disabled, prim
       title={title}
       aria-pressed={active}
       disabled={disabled}
-      className={`flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-bold transition disabled:opacity-40 ${
+      className={`flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm xl:px-4 font-bold transition disabled:opacity-40 ${
         primary ? "bg-ink text-white shadow-sm enabled:hover:bg-sky-deep" : active ? "bg-sky-haze text-sky-deep" : "text-ink enabled:hover:bg-sky-soft"
       }`}
     >
@@ -149,7 +150,7 @@ export function HoldToConfirmButton({
         }}
         onBlur={cancel}
         onContextMenu={(e) => e.preventDefault()}
-        className={`relative flex h-10 touch-none select-none items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-4 text-sm font-bold transition-colors disabled:opacity-40 ${
+        className={`relative flex h-10 touch-none select-none items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-3 text-sm xl:px-4 font-bold transition-colors disabled:opacity-40 ${
           active ? "text-rose-700" : "text-ink enabled:hover:bg-rose-50"
         }`}
       >
@@ -177,7 +178,7 @@ type ToolbarMenuProps = {
   /** 메뉴를 버튼 오른쪽 끝에 맞춘다 (툴바 오른쪽에 있는 메뉴) */
   alignRight?: boolean;
   primary?: boolean;
-  /** 세로 도구 막대 안의 아이콘형 버튼으로 보이고 메뉴는 오른쪽으로 펼쳐진다 */
+  /** 도구 막대 안의 아이콘형 버튼으로 보이고 메뉴는 막대 바깥으로 펼쳐진다 (세로 막대: 오른쪽, 좁은 화면의 가로 막대: 위) */
   compact?: boolean;
   /** true 가 되면 메뉴를 펼친다 */
   autoOpen?: boolean;
@@ -223,7 +224,7 @@ export function ToolbarMenu({ label, title, alignRight, primary, compact, autoOp
           aria-expanded={open}
           aria-haspopup="menu"
           onClick={() => setOpen((v) => !v)}
-          className={`flex w-[4.5rem] flex-col items-center gap-1 rounded-2xl py-3 text-xs font-bold transition ${open ? "bg-sky-haze text-sky-deep" : "text-ink-muted hover:bg-sky-soft"}`}
+          className={`flex shrink-0 flex-col items-center rounded-2xl font-bold transition ${RAIL_BUTTON_SIZE} ${open ? "bg-sky-haze text-sky-deep" : "text-ink-muted hover:bg-sky-soft"}`}
         >
           {label}
         </button>
@@ -238,7 +239,7 @@ export function ToolbarMenu({ label, title, alignRight, primary, compact, autoOp
       {open && (
         <div
           role="menu"
-          className={`absolute ${compact ? "left-full top-0 ml-2" : "top-full mt-2"} z-40 ${menuWidth} max-w-[calc(100vw-2rem)] rounded-3xl border border-white/90 bg-white p-4 text-ink shadow-card-hover ${
+          className={`absolute ${compact ? RAIL_POPOVER : "top-full mt-2"} z-40 ${menuWidth} max-w-[calc(100vw-2rem)] rounded-3xl border border-white/90 bg-white p-4 text-ink shadow-card-hover ${
             compact ? "" : alignRight ? "right-0" : "left-0"
           }`}
         >

@@ -73,7 +73,7 @@ export default function CharacterPage() {
               placeholder={DEFAULT_NAME}
               maxLength={20}
               aria-label="캐릭터 이름"
-              className="h-10 w-36 rounded-full bg-sky-soft px-4 text-sm font-bold text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-sky-deep sm:w-44"
+              className="h-10 w-28 rounded-full bg-sky-soft px-4 text-sm font-bold text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-sky-deep sm:w-36 xl:w-44"
             />
             <ToolbarDivider />
             <AiSketchMenu sketch={sketch} onChange={setSketch} width={CANVAS_SIZE} height={CANVAS_SIZE} autoOpen={openAi} />
@@ -83,7 +83,7 @@ export default function CharacterPage() {
         }
         toolbarEnd={
           <>
-            <ToolbarMenu title="그리기 팁과 단축키" label="❓ 도움말" alignRight>
+            <ToolbarMenu title="그리기 팁과 단축키" label={<>❓ <span className="hidden lg:inline">도움말</span></>} alignRight>
               {() => (
                 <>
                   <h2 className="mb-2 text-sm font-extrabold text-ink-muted">💡 그리기 팁</h2>
@@ -99,7 +99,7 @@ export default function CharacterPage() {
               )}
             </ToolbarMenu>
             <HoldToConfirmButton title="전체 지우기" hintText="꾹 누르고 있으면 다 지워져요" onConfirm={tools.clearAll} disabled={!tools.hasDrawing}>
-              🗑️ <span className="hidden md:inline">전체 지우기</span>
+              🗑️ <span className="hidden xl:inline">전체 지우기</span>
             </HoldToConfirmButton>
             <ToolbarButton title="그림 저장 (PNG)" onClick={save} disabled={!tools.hasDrawing} primary>
               💾 저장

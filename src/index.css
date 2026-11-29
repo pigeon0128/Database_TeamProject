@@ -80,14 +80,10 @@ button {
   }
 }
 
-/* 3D 색칠하기(#/paint3d): 작은 화면에서 툴바와 도구 막대를 줄인다 */
-@media (max-width: 640px) {
-  .paint-page header { gap: 2px; padding: 4px; }
-  .paint-page header input { width: 100px; height: 30px; }
-  .tool-rail button { width: 44px; padding-top: 5px; padding-bottom: 5px; font-size: 10px; }
-}
-@media (max-height: 650px) {
-  .paint-page { gap: 4px; padding: 4px; }
-  .tool-rail button { padding-top: 2px; padding-bottom: 2px; }
-  .tool-rail button > span { font-size: 16px; }
+/* 그리기·3D 색칠하기 화면: 넓은 화면인데 키가 낮으면(노트북) 왼쪽 세로 도구 막대 버튼을 낮춰 그림판 옆에 다 들어오게 한다 */
+@media (min-width: 1024px) and (max-height: 760px) {
+  .tool-rail > button,
+  .tool-rail > div > button { padding-top: 6px; padding-bottom: 6px; }
+  .tool-rail > button > span:first-child,
+  .tool-rail > div > button > span:first-child { font-size: 20px; }
 }

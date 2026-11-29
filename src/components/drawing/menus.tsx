@@ -8,7 +8,7 @@ import type { DrawingTools } from "./useDrawingTools";
 export function LineMenu({ tools }: { tools: DrawingTools }) {
   const { smoothing, fade, fadeEnabled } = tools;
   return (
-    <ToolbarMenu title={fadeEnabled ? "손떨림 보정, 선 끝 얇게" : "손떨림 보정"} label={fadeEnabled ? "〰️ 선 다듬기" : "〰️ 손떨림 보정"}>
+    <ToolbarMenu title={fadeEnabled ? "손떨림 보정, 선 끝 얇게" : "손떨림 보정"} label={<>〰️ <span className="hidden lg:inline">{fadeEnabled ? "선 다듬기" : "손떨림 보정"}</span></>}>
       {() => (
         <>
           <label className="block text-sm font-bold">

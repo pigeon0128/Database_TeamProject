@@ -5,7 +5,7 @@
 // - 오른쪽: 만든 그림 (남은 높이에 맞춘 정사각형), 위에 고쳐 보기·💾 저장·🏠 마이룸에 추가, 아래에 쓴 설명과 이번에 만든 그림들
 // 그림은 서버 POST /api/ai/image 가 만들고, 한 장에 셀을 낸다 (요청 글이 막히거나 못 만들면 셀을 내지 않는다).
 // 마이룸에 추가하면 서버가 보관해 둔 그 그림을 마이룸 작품(user_ai_artworks)으로 저장해, 마이룸 액자에 걸 수 있다.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import CellIcon from "../components/CellIcon";
 import DorobusBackdrop from "../components/DorobusBackdrop";
 import HomeLogo from "../components/HomeLogo";
@@ -339,7 +339,8 @@ export default function AiStudioPage() {
             </div>
             {characterOn && (
               <div className="mt-1.5 space-y-1">
-                <div className="flex items-center gap-2">
+                {/* 좁은 폼에서 넘치면 인원이 다음 줄로 내려간다 */}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <div className="flex items-center gap-2">
                     <span className="w-12 shrink-0 text-xs font-bold text-ink-muted">성별</span>
                     <Segmented label="성별" value={gender} options={GENDERS} onChange={setGender} />
@@ -455,15 +456,16 @@ export default function AiStudioPage() {
           )}
           {error && <p className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600">{error}</p>}
 
-          {/* 왼쪽: 남은 높이에 맞춘 정사각형 그림 + 그 아래 쓴 설명 / 오른쪽: 기록 막대 (아래 끝까지) */}
-          <div className="flex min-h-0 flex-1 gap-3">
+          {/* 넓은 화면: 왼쪽은 남은 높이에 맞춘 정사각형 그림 + 그 아래 쓴 설명 / 오른쪽은 기록 막대 (아래 끝까지) */}
+          {/* 좁은 화면(lg 미만): 화면 높이를 고정하지 않으므로 그림은 폭에 맞춘 정사각형(너무 크면 화면 높이의 70%까지), 기록은 그 아래 가로 한 줄 */}
+          <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
             <div className="flex min-w-0 flex-1 flex-col gap-3">
-            <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+            <div className="flex aspect-square max-h-[70dvh] w-full items-center justify-center [container-type:size] lg:aspect-auto lg:max-h-none lg:min-h-0 lg:flex-1">
               <div className="relative flex items-center justify-center overflow-hidden rounded-2xl bg-sky-soft" style={{ width: "min(100cqw, 100cqh)", height: "min(100cqw, 100cqh)" }}>
                 {shown ? (
                   <img src={shown.image} alt="AI가 그린 그림" className="h-full w-full object-contain" />
                 ) : (
-                  <p className="px-6 text-center text-sm font-bold text-ink-muted">왼쪽 칸에 원하는 그림을 적고 🪄 그림 만들기를 눌러 보세요.</p>
+                  <p className="px-6 text-center text-sm font-bold text-ink-muted"><span className="lg:hidden">위</span><span className="hidden lg:inline">왼쪽</span> 칸에 원하는 그림을 적고 🪄 그림 만들기를 눌러 보세요.</p>
                 )}
                 {loading && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/75 text-sm font-black text-sky-deep backdrop-blur-sm">
@@ -476,16 +478,21 @@ export default function AiStudioPage() {
 
             {/* 지금 보는 그림에 쓴 설명 */}
             {shown && (
-              <div className="h-20 shrink-0 overflow-hidden rounded-2xl bg-slate-50 p-2">
+              <div className="shrink-0 overflow-hidden rounded-2xl bg-slate-50 p-2 lg:h-20">
                 <InputSummary input={shown.input} />
               </div>
             )}
             </div>
 
             {/* 오른쪽 기록 막대: 이번에 만든 그림 최근 HISTORY 장 (최신이 위, 화면을 나가면 사라진다) */}
-            {/* 칸 크기는 막대 높이에 맞춰 줄어든다 (창이 낮거나 위에 안내 줄이 생겨도 아래 설명 칸으로 넘치지 않게) */}
-            <div className="flex min-h-0 w-20 shrink-0 flex-col items-center gap-2 overflow-hidden rounded-2xl bg-slate-50 p-2 [container-type:size]" aria-label="이번에 만든 그림">
-              <span className="text-center text-[11px] font-bold text-ink-muted">기록 {made.length}/{HISTORY}</span>
+            {/* 넓은 화면: 칸 크기는 막대 높이에 맞춰 줄어든다 (창이 낮거나 위에 안내 줄이 생겨도 아래 설명 칸으로 넘치지 않게) */}
+            {/* 좁은 화면: 6칸 가로 한 줄, 칸은 폭을 나눈 정사각형 */}
+            <div
+              className="grid shrink-0 grid-cols-6 gap-2 overflow-hidden rounded-2xl bg-slate-50 p-2 lg:flex lg:min-h-0 lg:w-20 lg:flex-col lg:items-center lg:[container-type:size]"
+              style={{ "--slot": SLOT_SIZE } as CSSProperties}
+              aria-label="이번에 만든 그림"
+            >
+              <span className="col-span-full text-center text-[11px] font-bold text-ink-muted">기록 {made.length}/{HISTORY}</span>
               {Array.from({ length: HISTORY }, (_, i) => made[i] ?? null).map((m, i) =>
                 m ? (
                   <button
@@ -493,14 +500,13 @@ export default function AiStudioPage() {
                     type="button"
                     onClick={() => setShownId(m.id)}
                     title="이 그림 보기"
-                    style={{ width: SLOT_SIZE, height: SLOT_SIZE }}
-                    className={`relative shrink-0 overflow-hidden rounded-xl border-2 bg-white ${m.id === shown?.id ? "border-sky-deep" : "border-transparent hover:border-sky-haze"}`}
+                    className={`relative aspect-square w-full shrink-0 lg:h-(--slot) lg:w-(--slot) overflow-hidden rounded-xl border-2 bg-white ${m.id === shown?.id ? "border-sky-deep" : "border-transparent hover:border-sky-haze"}`}
                   >
                     <img src={m.image} alt="" className="h-full w-full object-cover" />
                     {m.inRoom && <span className="absolute bottom-0 right-0 rounded-tl-lg bg-white/90 px-1 text-[10px]">🏠</span>}
                   </button>
                 ) : (
-                  <div key={`empty-${i}`} style={{ width: SLOT_SIZE, height: SLOT_SIZE }} className="shrink-0 rounded-xl border-2 border-dashed border-slate-200" />
+                  <div key={`empty-${i}`} className="aspect-square w-full shrink-0 rounded-xl lg:h-(--slot) lg:w-(--slot) border-2 border-dashed border-slate-200" />
                 ),
               )}
             </div>

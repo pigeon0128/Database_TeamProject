@@ -10,7 +10,7 @@
 import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CanvasControlsSlot } from "./drawing/canvasSlots";
-import { useBrushTextures } from "../lib/drawing/brushPatterns";
+import { rememberDrawScreenScale, useBrushTextures } from "../lib/drawing/brushPatterns";
 import { applyClipped, drawMarks, eraseMarks, makeCanvas, regionOf, renderPaint } from "../lib/drawing/paint";
 import type { Region, Regions } from "../lib/drawing/regions";
 import { applyStyle, drawDot, drawSegment, drawStroke } from "../lib/drawing/penStroke";
@@ -163,6 +163,19 @@ const TracingCanvas = forwardRef<TracingCanvasHandle, Props>(function TracingCan
   useEffect(() => {
     if (regions && linesRef.current) linesRef.current.getContext("2d")!.drawImage(regions.lines, 0, 0);
   }, [regions]);
+
+  // 그림판이 화면에 얼마만큼 줄어 보이는지 기억해 둔다. 상점의 붓 그림이 무늬를 이 화면과 같은 크기로 보여 준다 (brushPatterns.ts)
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth) rememberDrawScreenScale(el.clientWidth / width);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [width]);
 
   // 그림 브러쉬(디자인 시안) 그림을 다 불러오면 평균색으로 칠해 둔 자리를 그림으로 다시 그린다
   const texturesLoaded = useBrushTextures();

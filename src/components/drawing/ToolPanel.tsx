@@ -2,14 +2,18 @@
 //   맨 위: 굵기 조절 바 (펜·브러쉬·특수 브러쉬·지우개)
 //   브러쉬·채우기: 모든 색 / 방금 쓴 색
 //   특수 브러쉬: 붓 모양 목록 (오른쪽 모서리에서 머리가 왼쪽을 보고, 고른 붓이 왼쪽으로 쏙 나온다). 색은 브러쉬에서 고른 색을 쓴다.
+//     붓 왼쪽에는 이름 대신 그 무늬로 칠한 물결을 그리고, 이름은 마우스를 올렸을 때 마우스 옆에 띄운다
+//     상점에서 새로 산 붓은 그 붓 앞과 그 종류 제목에 NEW 가 붙고, 그 붓을 고르면 사라진다 (lib/specialBrushes.ts)
+//     종류(무늬·반짝이·사이버틱…) 제목을 누르면 그 묶음을 접고 편다 (처음엔 모두 접힘, 편 묶음은 브라우저에 기억)
 //     안 산 붓은 🔒 가격이 붙고, 누르면 상점(#/shop)으로 간다. 상점에서 나오면 이 그리기 화면으로 돌아온다
 //   스포이드: 굵기·색 대신 "원하는 색깔에 찍어 보세요" 안내만 보여 준다 (색을 가져오면 바로 브러쉬로 바뀐다)
 // 특수 브러쉬 목록·구매: lib/specialBrushes.ts → GET/POST /api/brushes
 import { Fragment, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BRUSH_CATEGORIES } from "../../lib/api";
 import { patternFor, useBrushTextures } from "../../lib/drawing/brushPatterns";
 import { comboText } from "../../lib/drawing/shortcuts";
-import { useSpecialBrushes } from "../../lib/specialBrushes";
+import { clearNewBrush, useNewBrushes, useSpecialBrushes } from "../../lib/specialBrushes";
 import { currentPath, navigate } from "../../router";
 import { Kbd } from "../toolbar";
 import { BASIC_COLORS, BRUSH_MAX_SIZE, type DrawingTools } from "./useDrawingTools";
@@ -99,6 +103,62 @@ function BrushArt({ slug, color }: { slug: string; color: string }) {
     drawBrush(ctx, slug, color);
   }, [slug, color, texturesLoaded]);
   return <canvas ref={ref} width={BRUSH_W * 2} height={BRUSH_H * 2} style={{ width: BRUSH_W, height: BRUSH_H }} aria-hidden="true" />;
+}
+
+const WAVE_W = 64;
+const WAVE_H = 30;
+
+/** 붓 이름 대신 보여 주는 물결 한 줄: 그 붓의 무늬로 칠해서 어떤 붓인지 한눈에 알아보게 한다 */
+function WaveSwatch({ slug, color }: { slug: string; color: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const texturesLoaded = useBrushTextures();
+  useEffect(() => {
+    const ctx = ref.current!.getContext("2d")!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, WAVE_W * 2, WAVE_H * 2);
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    const wave = new Path2D();
+    const pad = 9;
+    const amp = 4.5;
+    for (let x = pad; x <= WAVE_W - pad; x += 1) {
+      const y = WAVE_H / 2 + Math.sin(((x - pad) / (WAVE_W - pad * 2)) * Math.PI * 3) * amp;
+      if (x === pad) wave.moveTo(x, y);
+      else wave.lineTo(x, y);
+    }
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 16;
+    ctx.strokeStyle = "rgba(0,0,0,0.18)";
+    ctx.stroke(wave);
+    ctx.lineWidth = 15;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke(wave);
+    ctx.strokeStyle = patternFor(ctx, slug, color, 0.5, true);
+    ctx.stroke(wave);
+  }, [slug, color, texturesLoaded]);
+  return <canvas ref={ref} width={WAVE_W * 2} height={WAVE_H * 2} className="shrink-0" style={{ width: WAVE_W, height: WAVE_H }} aria-hidden="true" />;
+}
+
+type Tip = { text: string; x: number; y: number };
+
+/** 새로 산 붓 표시 */
+function NewBadge({ className = "" }: { className?: string }) {
+  return <span className={`rounded-full bg-[#E23B3B] px-1.5 text-[9px] font-black leading-4 tracking-wide text-white ${className}`}>NEW</span>;
+}
+
+/** 마우스 옆에 붙어 다니는 붓 이름표. 패널의 transform 에 끌려가지 않도록 body 에 띄운다 */
+function CursorTip({ tip }: { tip: Tip | null }) {
+  if (!tip) return null;
+  return createPortal(
+    <div
+      role="tooltip"
+      className="pointer-events-none fixed z-50 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 text-xs font-black text-white shadow-lg"
+      style={{ left: tip.x + 14, top: tip.y + 16 }}
+    >
+      {tip.text}
+    </div>,
+    document.body,
+  );
 }
 
 export function Section({ title, sub, action, children }: { title: string; sub?: string; action?: React.ReactNode; children: React.ReactNode }) {
@@ -240,43 +300,53 @@ function goToShop(slug?: string) {
   navigate(`/shop?${params}`);
 }
 
-/** 특수 브러쉬 목록을 펼쳐 둘지 (localStorage, "0" 이면 접음) */
-const LIST_OPEN_KEY = "drawing.specialBrushListOpen";
+/** 펼쳐 둔 종류 묶음들 (localStorage, ["owned:sparkle", ...] 꼴의 JSON). 처음에는 모두 접혀 있고, 구매한 붓·안 산 붓 묶음마다 따로 편다 */
+const EXPANDED_KEY = "drawing.specialBrushExpanded";
+
+function readExpanded(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
 
 function SpecialBrushes({ tools }: { tools: DrawingTools }) {
   const specials = useSpecialBrushes(true);
-  const { special, pickSpecial, paintColor } = tools;
-  // 목록을 접었는지. 다른 도구를 골랐다 돌아와도 그대로 두려고 브라우저에 기억한다
-  const [open, setOpen] = useState(() => localStorage.getItem(LIST_OPEN_KEY) !== "0");
-  const toggle = () => {
-    setOpen((o) => {
-      localStorage.setItem(LIST_OPEN_KEY, o ? "0" : "1");
-      return !o;
+  const { special, paintColor } = tools;
+  // 상점에서 새로 산 붓 (NEW 표시). 그 붓을 고르면 NEW 가 사라진다
+  const newSlugs = useNewBrushes();
+  const isNew = (b: { slug: string; owned: boolean }) => b.owned && newSlugs.includes(b.slug);
+  const pickSpecial = (slug: string) => {
+    clearNewBrush(slug);
+    tools.pickSpecial(slug);
+  };
+  // 종류(무늬·반짝이·사이버틱…) 묶음마다 접기·펴기. 처음에는 모두 접혀 있고, 편 묶음을 브라우저에 기억한다
+  const [expanded, setExpanded] = useState(readExpanded);
+  const toggleGroup = (key: string) => {
+    setTip(null);
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      localStorage.setItem(EXPANDED_KEY, JSON.stringify([...next]));
+      return next;
     });
   };
-  const current = specials.brushes?.find((b) => b.slug === special);
+  // 붓에 마우스를 올리면 마우스 옆에 이름을 띄운다 (목록에는 이름 대신 물결 무늬만 있다)
+  const [tip, setTip] = useState<Tip | null>(null);
+  const tipFor = (text: string) => ({
+    onMouseEnter: (e: React.MouseEvent) => setTip({ text, x: e.clientX, y: e.clientY }),
+    onMouseMove: (e: React.MouseEvent) => setTip({ text, x: e.clientX, y: e.clientY }),
+    onMouseLeave: () => setTip(null),
+  });
   // 산 붓을 맨 위에, 안 산 붓을 그 아래에 모은다 (각 묶음 안에서는 원래 종류 순서 그대로)
   const sorted = specials.brushes ? [...specials.brushes.filter((b) => b.owned), ...specials.brushes.filter((b) => !b.owned)] : [];
   const recent = tools.recentSpecials.flatMap((slug) => specials.brushes?.find((b) => b.slug === slug && b.owned) ?? []);
 
   return (
-    <Section
-      title="특수 브러쉬"
-      action={
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={open}
-          aria-controls="special-brush-list"
-          className="flex items-center gap-1 rounded-full border border-sky-deep/30 px-2 py-0.5 text-[11px] font-black text-sky-deep hover:bg-sky-soft"
-        >
-          {open ? "목록 닫기" : "목록 열기"}
-          <span className={`inline-block transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden="true">
-            ▾
-          </span>
-        </button>
-      }
-    >
+    <Section title="특수 브러쉬">
       {specials.error && <p className="text-xs font-bold text-red-600">{specials.error}</p>}
       {!specials.brushes && !specials.error && <p className="text-xs font-medium text-ink-muted">불러오는 중…</p>}
       {/* 방금 쓴 브러쉬: 일반 브러쉬의 "방금 쓴 색"처럼 최근에 칠한 무늬 5개를 동그라미로 보여 준다 (지금 가진 붓만) */}
@@ -289,8 +359,8 @@ function SpecialBrushes({ tools }: { tools: DrawingTools }) {
                 <button
                   key={b.slug}
                   type="button"
-                  title={b.name}
                   aria-label={b.name}
+                  {...tipFor(b.name)}
                   aria-pressed={special === b.slug}
                   onClick={() => pickSpecial(b.slug)}
                   className={`rounded-full transition-transform hover:scale-110 ${special === b.slug ? "ring-2 ring-ink ring-offset-2" : ""}`}
@@ -304,27 +374,18 @@ function SpecialBrushes({ tools }: { tools: DrawingTools }) {
           )}
         </div>
       )}
-      {/* 목록을 접었을 때는 지금 고른 붓 이름만 보여 준다 */}
-      {!open && specials.brushes && (
-        <p className="text-xs font-bold text-ink-muted">
-          {current ? (
-            <>
-              고른 붓: <span className="text-sky-deep">{current.name}</span>
-            </>
-          ) : (
-            "목록을 열어 붓을 골라 보세요."
-          )}
-        </p>
-      )}
       {/* 붓은 패널 오른쪽 모서리에서 시작해 머리가 왼쪽을 본다. 고른 붓은 왼쪽으로 쏙 나오고, 나머지는 오른쪽 모서리 밖으로 조금 들어가 있다.
           안 산 붓을 누르면 상점으로 가서 그 붓을 보여 준다 */}
-      <div id="special-brush-list" className={`-mr-4 flex-col overflow-x-hidden ${open ? "flex" : "hidden"}`}>
+      <div id="special-brush-list" className="-mr-4 flex flex-col overflow-x-hidden">
         {sorted.map((b, i, list) => {
           const active = special === b.slug;
           // 산 붓·안 산 붓 묶음이 바뀌는 자리에 큰 제목을, 그 안에서 종류(무늬·반짝이·사이버틱·삼색반짝이)가 바뀌는 자리에 작은 제목을 붙인다
           const prev = list[i - 1];
           const newOwnership = !prev || prev.owned !== b.owned;
           const kind = newOwnership || prev.category !== b.category ? BRUSH_CATEGORIES.find((c) => c.id === b.category)?.label : null;
+          const groupKey = `${b.owned ? "owned" : "locked"}:${b.category}`;
+          const groupClosed = !expanded.has(groupKey);
+          const group = kind ? list.filter((x) => x.owned === b.owned && x.category === b.category) : [];
           return (
             <Fragment key={b.slug}>
             {newOwnership && (
@@ -332,23 +393,44 @@ function SpecialBrushes({ tools }: { tools: DrawingTools }) {
                 {b.owned ? "✅ 구매한 브러쉬" : "🔒 구매하지 않은 브러쉬"}
               </p>
             )}
-            {kind && <p className="mb-0.5 mt-2 pr-4 text-[11px] font-black text-sky-deep">{kind}</p>}
+            {kind && (
+              <button
+                type="button"
+                onClick={() => toggleGroup(groupKey)}
+                aria-expanded={!groupClosed}
+                className="mb-0.5 mr-4 mt-2 flex items-center gap-1 rounded-md py-0.5 text-left text-[11px] font-black text-sky-deep hover:bg-sky-soft"
+              >
+                <span className={`inline-block w-3 text-center transition-transform duration-200 ${groupClosed ? "-rotate-90" : ""}`} aria-hidden="true">
+                  ▾
+                </span>
+                {kind}
+                <span className="font-bold text-ink-muted">({group.length})</span>
+                {/* 이 종류에 새로 산 붓이 있으면 NEW */}
+                {group.some(isNew) && <NewBadge />}
+                {/* 접힌 묶음 안에 지금 고른 붓이 있으면 알려 준다 */}
+                {groupClosed && group.some((x) => x.slug === special) && <span className="ml-auto rounded-full bg-sky-haze px-1.5 text-[10px] text-sky-deep">고른 붓</span>}
+              </button>
+            )}
+            {!groupClosed && (
             <button
               type="button"
               onClick={() => (b.owned ? pickSpecial(b.slug) : goToShop(b.slug))}
-              title={b.owned ? b.name : `${b.name} — 상점에서 ${b.price}셀로 사기`}
               aria-label={b.owned ? b.name : `${b.name}, 상점에서 ${b.price}셀로 사기`}
+              {...tipFor(b.owned ? b.name : `${b.name} · 🔒 ${b.price}셀`)}
               aria-pressed={active}
               className={`relative flex items-center justify-between rounded-l-xl py-0.5 pl-1 transition-transform duration-200 ${
                 active ? "translate-x-0 bg-sky-haze/70" : "translate-x-6 hover:translate-x-3"
               }`}
             >
-              <span className={`truncate text-[11px] font-bold ${active ? "text-sky-deep" : "text-ink-muted"}`}>{b.name}</span>
+              <WaveSwatch slug={b.slug} color={paintColor} />
+              {/* 새로 산 붓: 붓 앞(물결 왼쪽 끝)에 NEW */}
+              {isNew(b) && <NewBadge className="absolute -left-0.5 top-1/2 -translate-y-1/2 ring-2 ring-white" />}
               <BrushArt slug={b.slug} color={paintColor} />
               {!b.owned && (
                 <span className="absolute right-9 top-1/2 -translate-y-1/2 rounded-full bg-white/95 px-1.5 text-[10px] font-black text-ink shadow-sm">🔒 {b.price}</span>
               )}
             </button>
+            )}
             </Fragment>
           );
         })}
@@ -356,6 +438,7 @@ function SpecialBrushes({ tools }: { tools: DrawingTools }) {
       <button type="button" onClick={() => goToShop()} className="mt-3 w-full rounded-full bg-sun py-2 text-sm font-black text-ink shadow-sm hover:brightness-95">
         🛍️ 상점에서 브러쉬 사기
       </button>
+      <CursorTip tip={tip} />
     </Section>
   );
 }

@@ -4,6 +4,7 @@
 //   특수 브러쉬를 누르면 오른쪽 메뉴가 종류 4개(무늬 / 반짝이 / 사이버틱 / 삼색반짝이)로 바뀐다.
 //   종류를 고르면 아래 칸이 왼쪽으로 밀려 나가고, 그 종류의 브러쉬 상자가 오른쪽에서 들어온다.
 //   상자에는 붓이 10개씩 담기고, 상자 옆의 "이전" / "다음" 버튼으로 그 종류의 이전·다음 붓 10개를 본다.
+//   붓 아래 이름표는 없고, 붓에 마우스를 올리면 붓 옆에 이름·가격이 뜬다. 넘기면 붓 줄이 한쪽으로 밀려가며 바뀐다 (ShopArt.tsx).
 //   붓을 누르면 말풍선이 가격을 알려 주고 거기서 산다 (lib/specialBrushes.ts → POST /api/brushes/<slug>/purchase).
 //   말풍선의 "체험해보기"를 누르면 말풍선이 캐릭터 왼쪽으로 옮겨 가고, 이젤 캔버스가 오른쪽에서 말풍선 자리로 들어와 그 붓으로 그려 볼 수 있다.
 //   캔버스는 카운터 뒤 이젤에 얹혀 있어 아랫부분이 카운터에 가린다.
@@ -209,6 +210,8 @@ export default function ShopPage() {
   // 상자에 꺼내 놓은 종류와 몇 번째 상자(10개씩)인지
   const [category, setCategory] = useState<BrushCategory>("pattern");
   const [page, setPage] = useState(0);
+  // 마지막으로 넘긴 쪽 (1: 다음, -1: 이전). 붓이 들어오고 나가는 방향을 정한다
+  const [turnDir, setTurnDir] = useState<1 | -1>(1);
   const [bubble, setBubble] = useState<Bubble>({ text: from ? "마음에 드는 브러쉬를 골라 보세요!" : GREETING });
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -271,6 +274,7 @@ export default function ShopPage() {
   const turnPage = (to: number) => {
     closeEasel();
     setSelected(null);
+    setTurnDir(to > page ? 1 : -1);
     setPage(to);
     setBubble({ text: `${categoryLabel(category)} 브러쉬 ${to + 1}번째 상자예요.` });
   };
@@ -367,36 +371,44 @@ export default function ShopPage() {
               <MenuPanel cells={cells} kinds={kinds} counts={counts} onBrushes={openBrushes} onKind={openKind} onBack={backToTop} />
             </div>
           </div>
-          <div className="relative flex h-full w-1/2 flex-col items-center p-[clamp(0.5rem,2vh,1.5rem)]" inert={view !== "brushes"}>
+          {/* 상자는 칸 맨 위(카운터 윗모서리)에서 조금만 내려 두고, 그 아래 남는 자리 가운데에 종류·상자 순서 표시를 둔다 */}
+          <div className="relative flex h-full w-1/2 flex-col items-center px-[clamp(0.5rem,2vh,1.5rem)] pb-[clamp(0.5rem,2vh,1.5rem)] pt-[clamp(0.5rem,2.5vh,1.5rem)]" inert={view !== "brushes"}>
             <button type="button" onClick={backToMenu} className="absolute left-5 top-3 z-10 rounded-full border-2 border-[#F3E2C4] bg-[#2A1C17]/85 px-4 py-1.5 text-sm font-bold text-[#FFF8EC] transition hover:bg-[#2A1C17] sm:left-8">
               ← 종류 고르기
             </button>
-            <div className="absolute right-5 top-3 z-10 flex items-center gap-2 rounded-full border-2 border-[#F3E2C4] bg-[#2A1C17]/85 px-4 py-1.5 text-sm font-black text-[#FFF8EC] sm:right-8">
-              {categoryLabel(category)}
-              {pages > 1 && (
-                <span className="font-bold text-[#FFD23F]">
-                  {page + 1} / {pages}
-                </span>
-              )}
-            </div>
             {error ? (
               <p className="m-auto font-bold text-red-300">{error}</p>
             ) : brushes ? (
               <>
                 <BrushBox
-                  key={`${category}-${page}`}
+                  // 종류가 바뀌면 상자를 새로 꺼내고, 같은 종류 안에서 넘길 때는 붓 줄만 밀려가며 바뀐다
+                  key={category}
+                  turnKey={String(page)}
+                  dir={turnDir}
                   brushes={boxBrushes}
                   slots={PER_BOX}
                   selected={selected}
                   onPick={pick}
                   prev={page > 0 ? { label: `${categoryLabel(category)} 이전 브러쉬 보기`, onClick: () => turnPage(page - 1) } : undefined}
                   next={page < pages - 1 ? { label: `${categoryLabel(category)} 다음 브러쉬 보기`, onClick: () => turnPage(page + 1) } : undefined}
-                  className="h-full w-full max-w-6xl"
+                  // 높이는 너비에 맞춰 정해지고, 칸이 낮으면 아래 순서 표시 자리만 남기고 줄어든다
+                  className="min-h-0 w-full max-w-6xl shrink"
                 />
               </>
             ) : (
               <p className="m-auto font-bold text-[#FFF8EC]">브러쉬를 꺼내는 중…</p>
             )}
+            {/* 지금 보는 종류와 몇 번째 상자인지: 상자와 칸 아래쪽 사이 가운데에 크게 */}
+            <div className="flex w-full shrink-0 grow items-center justify-center pt-[clamp(0.25rem,1vh,0.75rem)]">
+              <div className="flex items-center gap-3 rounded-full border-[3px] border-[#F3E2C4] bg-[#2A1C17]/90 px-6 py-1.5 text-[clamp(1.05rem,2.8vh,1.5rem)] font-black text-[#FFF8EC] shadow-lg">
+                {categoryLabel(category)}
+                {pages > 1 && (
+                  <span className="tabular-nums text-[#FFD23F]">
+                    {page + 1} / {pages}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </section>

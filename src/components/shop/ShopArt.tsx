@@ -2,7 +2,9 @@
 //   CounterBackdrop: 중앙선 아래 카운터. 나뭇결과 이음 홈이 있는 나무 수납장 앞면.
 //   BrushBox: 중앙선 아래의 브러쉬 상자. 붓들이 가운데를 중심으로 부채꼴로 퍼져 놓이고, 붓 머리는 아래를 향한다.
 //     붓 머리는 브러쉬마다 무늬 그림(public/assets/shop/brushes/<slug>.png)으로 채운다. 상자 하나에 10개씩 담는다 (ShopPage).
-import type { KeyboardEvent } from "react";
+//     붓 아래 이름표는 두지 않고, 붓에 마우스를 올리거나 키보드로 가면 붓 옆에 이름·가격이 뜬다.
+//     상자를 넘기면 원래 붓과 새 붓이 한 줄로 이어 붙은 채 한쪽으로 함께 밀려간다 (다음: 왼쪽으로, 이전: 오른쪽으로).
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { SpecialBrush } from "../../lib/api";
 
 const LINE = "#2B1A1A";
@@ -69,7 +71,7 @@ export function CounterBackdrop({ className }: { className?: string }) {
 const HEAD_PATH = "M-14 196C-34 214-36 256-14 280C-4 291 2 298 4 306C10 292 30 270 32 244C34 220 22 204 14 196Z";
 const HEAD_CENTER = 245;
 
-function Brush({ brush, selected, onPick }: { brush: SpecialBrush; selected: boolean; onPick: () => void }) {
+function Brush({ brush, selected, onPick, onHover }: { brush: SpecialBrush; selected: boolean; onPick: () => void; onHover: (on: boolean) => void }) {
   const clipId = `brush-head-${brush.slug}`;
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -84,6 +86,10 @@ function Brush({ brush, selected, onPick }: { brush: SpecialBrush; selected: boo
       aria-label={`${brush.name} 브러쉬, ${brush.owned ? "가지고 있음" : `${brush.price}셀`}`}
       onClick={onPick}
       onKeyDown={onKey}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      onFocus={() => onHover(true)}
+      onBlur={() => onHover(false)}
       className={`cursor-pointer outline-none transition-[translate] duration-300 hover:-translate-y-4 focus-visible:-translate-y-4 ${selected ? "-translate-y-4" : ""}`}
     >
       <defs>
@@ -98,6 +104,16 @@ function Brush({ brush, selected, onPick }: { brush: SpecialBrush; selected: boo
       {/* 쇠붙이 */}
       <rect x="-15" y="172" width="30" height="26" rx="3" fill="#D6D6D6" stroke={LINE} strokeWidth="5" />
       <path d="M-13 182h26M-13 189h26" stroke="#9A9A9A" strokeWidth="3" />
+      {/* 아직 안 산 붓: 쇠붙이 위에 금색 자물쇠 */}
+      {!brush.owned && (
+        <g aria-hidden="true">
+          <path d="M-5.5 184v-5a5.5 5.5 0 0 1 11 0v5" fill="none" stroke={LINE} strokeWidth="6" strokeLinecap="round" />
+          <path d="M-5.5 184v-5a5.5 5.5 0 0 1 11 0v5" fill="none" stroke="#C9CED6" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="-10" y="182" width="20" height="15" rx="3" fill="#FFD23F" stroke={LINE} strokeWidth="2.5" />
+          <circle cx="0" cy="188" r="2.2" fill={LINE} />
+          <path d="M0 189v4.5" stroke={LINE} strokeWidth="2" strokeLinecap="round" />
+        </g>
+      )}
       {/* 머리: 브러쉬 무늬 그림으로 채운다 */}
       <g clipPath={`url(#${clipId})`}>
         <image href={`/assets/shop/brushes/${brush.slug}.png`} x="-38" y="194" width="72" height="114" preserveAspectRatio="xMidYMid slice" />
@@ -108,48 +124,17 @@ function Brush({ brush, selected, onPick }: { brush: SpecialBrush; selected: boo
   );
 }
 
-/** 이름표: 폭, 이름 글자 크기·줄 높이, 이름이 들어갈 수 있는 폭 (글자 크기는 이름 길이와 상관없이 같다) */
-const TAG_W = 80;
-const NAME_SIZE = 17;
-const NAME_LINE = 19;
-const NAME_MAX_W = TAG_W - 10;
-/** 상자 크기를 정할 때 늘 비워 두는 이름 줄 수 (상자를 넘겨도 상자 크기가 그대로다) */
-const NAME_ROOM = 3;
+/** 붓 옆 이름표 글자 크기·높이 */
+const TIP_SIZE = 20;
+const TIP_H = 40;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 /** 이름표 글꼴로 쓴 글자 폭 */
-function nameWidth(text: string) {
+function textWidth(text: string, size: number, weight: number) {
   measureCtx ??= document.createElement("canvas").getContext("2d");
-  if (!measureCtx) return text.length * NAME_SIZE;
-  measureCtx.font = `900 ${NAME_SIZE}px ${getComputedStyle(document.body).fontFamily}`;
+  if (!measureCtx) return text.length * size;
+  measureCtx.font = `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
   return measureCtx.measureText(text).width;
-}
-
-/** 한 줄에 들어가는지 (줄 끝 가운데점은 이름표 가장자리로 조금 나가도 괜찮아 빼고 잰다) */
-const fitsLine = (text: string) => nameWidth(text.replace(/·$/, "")) <= NAME_MAX_W;
-
-/** 이름표 폭에 들어가게 이름을 줄로 나눈다 (가운데점·띄어쓰기에서 끊고, 그래도 길면 글자 단위로 끊는다) */
-function nameLines(name: string) {
-  const parts = name.split(/(?<=·)|\s+/).filter(Boolean);
-  const lines: string[] = [];
-  for (const part of parts) {
-    const last = lines[lines.length - 1];
-    if (last !== undefined && fitsLine(last + part)) {
-      lines[lines.length - 1] = last + part;
-      continue;
-    }
-    // 한 조각이 한 줄보다 길면 들어가는 만큼씩 자른다
-    let line = "";
-    for (const ch of part) {
-      if (line && !fitsLine(line + ch)) {
-        lines.push(line);
-        line = "";
-      }
-      line += ch;
-    }
-    lines.push(line);
-  }
-  return lines;
 }
 
 type PageTurn = { label: string; onClick: () => void };
@@ -162,11 +147,12 @@ function PageButton({ dir, turn }: { dir: "prev" | "next"; turn: PageTurn }) {
       turn.onClick();
     }
   };
-  // 상자 옆면에서 40쯤 떨어진 곳, 상자 높이 가운데쯤 (오른쪽 옆면은 그 높이에서 x≈953, 왼쪽은 x≈47)
-  const w = 84;
-  const h = 38;
-  const x = dir === "next" ? 995 : 5 - w;
-  const y = 179;
+  // 상자 옆면에서 15쯤 떨어진 곳, 상자 높이 가운데쯤 (오른쪽 옆면은 그 높이에서 x≈953, 왼쪽은 x≈47).
+  // "종류 고르기" 버튼만큼 눈에 띄게 크게 그리고, 양옆 버튼 자리(90) 안에 들어가게 둔다
+  const w = 116;
+  const h = 52;
+  const x = dir === "next" ? 968 : 32 - w;
+  const y = 172;
   return (
     <g
       role="button"
@@ -177,78 +163,161 @@ function PageButton({ dir, turn }: { dir: "prev" | "next"; turn: PageTurn }) {
       className="group cursor-pointer outline-none"
     >
       <title>{turn.label}</title>
-      <rect x={x} y={y} width={w} height={h} rx={h / 2} fill="#2A1C17" fillOpacity="0.85" stroke="#F3E2C4" strokeWidth="2.5" className="transition-colors group-hover:stroke-[#FFD23F] group-focus-visible:stroke-[#FFD23F]" />
-      <text x={x + w / 2} y={y + h / 2 + 6} textAnchor="middle" fontSize="17" fontWeight="900" fill="#FFF8EC" className="pointer-events-none">
+      <rect x={x} y={y} width={w} height={h} rx={h / 2} fill="#2A1C17" fillOpacity="0.85" stroke="#F3E2C4" strokeWidth="3.5" className="transition-colors group-hover:stroke-[#FFD23F] group-focus-visible:stroke-[#FFD23F]" />
+      <text x={x + w / 2} y={y + h / 2 + 8} textAnchor="middle" fontSize="23" fontWeight="900" fill="#FFF8EC" className="pointer-events-none">
         {dir === "next" ? "다음 ›" : "‹ 이전"}
       </text>
     </g>
   );
 }
 
-/** 브러쉬 상자: 사다리꼴 상자 안에 붓이 부채꼴로 놓이고, 앞판 아래에 이름·가격표가 붙는다.
+/** 상자 안에서 붓 머리 가운데가 놓이는 높이와, 손잡이가 모두 향하는 상자 위쪽 먼 한 점 (부채꼴로 퍼지게 한다) */
+const HEAD_Y = 300;
+const PIVOT = { x: 500, y: -520 };
+/** 넘길 때 나간 붓을 치우기까지의 시간(ms): index.css 의 brush-train 애니메이션(0.65초)보다 조금 길게 */
+const LEAVE_MS = 750;
+
+/** 붓들이 상자 안에 놓이는 자리: 가로 위치 x, 손잡이 끝 (ox, oy), 기울기 */
+function placeBrushes(brushes: SpecialBrush[], slots?: number) {
+  const n = brushes.length;
+  const gap = 780 / Math.max(1, (slots ?? n) - 1);
+  return brushes.map((b, i) => {
+    const x = 500 + (i - (n - 1) / 2) * gap;
+    const dx = x - PIVOT.x;
+    const dy = HEAD_Y - PIVOT.y;
+    const len = Math.hypot(dx, dy);
+    return { b, i, x, ox: x - (dx / len) * HEAD_CENTER, oy: HEAD_Y - (dy / len) * HEAD_CENTER, angle: (-Math.atan2(dx, dy) * 180) / Math.PI };
+  });
+}
+
+/** 붓 옆에 뜨는 이름표: 상자 왼쪽 절반의 붓은 오른쪽에, 오른쪽 절반의 붓은 왼쪽에 띄워 상자 밖으로 나가지 않는다 */
+function BrushTip({ brush, x }: { brush: SpecialBrush; x: number }) {
+  const status = brush.owned ? "보유" : `${brush.price}셀`;
+  const nameW = textWidth(brush.name, TIP_SIZE, 900);
+  const statusW = textWidth(status, TIP_SIZE - 3, 800);
+  const w = nameW + statusW + 44;
+  const right = x <= 500;
+  // 붓 머리(올라간 자리) 옆, 머리 가장자리에서 조금 띄운다
+  const y = HEAD_Y - 16 - TIP_H / 2;
+  const left = right ? x + 44 : x - 44 - w;
+  const mid = y + TIP_H / 2;
+  const arrow = right ? `M${left + 2} ${mid - 8}l-12 8 12 8Z` : `M${left + w - 2} ${mid - 8}l12 8-12 8Z`;
+  return (
+    <g className="brush-tip-pop pointer-events-none" style={{ "--tip-origin": right ? "left center" : "right center" } as CSSProperties} aria-hidden="true">
+      <rect x={left} y={y} width={w} height={TIP_H} rx={TIP_H / 2} fill="#2A1C17" stroke="#F3E2C4" strokeWidth="2.5" />
+      <path d={arrow} fill="#2A1C17" stroke="#F3E2C4" strokeWidth="2.5" strokeLinejoin="round" />
+      {/* 화살표와 몸통이 닿는 자리의 테두리를 덮어 한 덩어리로 보이게 한다 */}
+      <path d={right ? `M${left + 2.5} ${mid - 6}v12` : `M${left + w - 2.5} ${mid - 6}v12`} stroke="#2A1C17" strokeWidth="4" />
+      <text x={left + 18} y={mid + 7} fontSize={TIP_SIZE} fontWeight="900" fill="#FFF8EC">
+        {brush.name}
+        <tspan dx="8" fontSize={TIP_SIZE - 3} fontWeight="800" fill={brush.owned ? "#9BD96A" : "#FFD23F"}>
+          {status}
+        </tspan>
+      </text>
+    </g>
+  );
+}
+
+/** 상자를 넘길 때 막 빠져나가는 붓들 */
+type Leaving = { key: string; brushes: SpecialBrush[]; dir: 1 | -1 };
+
+/** 브러쉬 상자: 사다리꼴 상자 안에 붓이 부채꼴로 놓인다. 이름표는 없고, 붓에 마우스를 올리면 붓 옆에 이름·가격이 뜬다.
  *  slots 를 주면 붓이 그보다 적어도 같은 간격으로 가운데에 모아 놓는다 (상자마다 붓 간격이 같게).
- *  prev·next 를 주면 상자 옆에 조금 떨어뜨려 "이전" / "다음" 버튼을 그린다 */
-export function BrushBox({ brushes, slots, selected, onPick, prev, next, className }: {
+ *  prev·next 를 주면 상자 옆에 조금 떨어뜨려 "이전" / "다음" 버튼을 그린다.
+ *  turnKey 가 바뀌면(상자를 넘기면) 원래 붓과 새 붓이 한 줄로 이어져 한쪽으로 밀려간다 (dir 1: 다음 상자라 왼쪽으로, -1: 이전 상자라 오른쪽으로) */
+export function BrushBox({ brushes, slots, selected, onPick, prev, next, turnKey, dir = 1, className }: {
   brushes: SpecialBrush[];
   slots?: number;
   selected: string | null;
   onPick: (b: SpecialBrush) => void;
   prev?: PageTurn;
   next?: PageTurn;
+  turnKey?: string;
+  dir?: 1 | -1;
   className?: string;
 }) {
-  const n = brushes.length;
-  const gap = 780 / Math.max(1, (slots ?? n) - 1);
-  const xs = brushes.map((_, i) => 500 + (i - (n - 1) / 2) * gap);
-  // 모든 붓 손잡이가 상자 위쪽 먼 한 점을 향하게 해서 부채꼴로 퍼지게 한다
-  const pivot = { x: 500, y: -520 };
-  const headY = 300;
-  // 이름표는 이름 줄 수만큼 아래로 늘어난다. 한 상자 안의 이름표는 가장 긴 이름에 맞춰 높이를 맞춘다
-  const names = brushes.map((b) => nameLines(b.name));
-  const tagLines = Math.max(1, ...names.map((l) => l.length));
-  const tagExtra = (tagLines - 1) * NAME_LINE;
-  const height = 470 + (Math.max(NAME_ROOM, tagLines) - 1) * NAME_LINE;
+  const [hover, setHover] = useState<string | null>(null);
+  // 넘기기 전 붓들을 잠깐 남겨 두고 빠져나가게 한다. 새 붓은 넘긴 뒤에만 미끄러져 들어온다 (처음 열 때는 그냥 놓여 있다)
+  const last = useRef({ key: turnKey, brushes });
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const [entered, setEntered] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  useLayoutEffect(() => {
+    const before = last.current;
+    if (turnKey !== undefined && before.key !== undefined && before.key !== turnKey) {
+      setLeaving({ key: before.key, brushes: before.brushes, dir });
+      setEntered({ key: turnKey, dir });
+      setHover(null);
+    }
+    // dir 은 turnKey 와 함께 바뀌므로 turnKey 만 본다
+  }, [turnKey]);
+  // 위 효과가 넘기기 전 붓을 읽은 다음에 지금 붓을 기억해 둔다 (선언 순서대로 실행된다)
+  useLayoutEffect(() => {
+    last.current = { key: turnKey, brushes };
+  });
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => setLeaving(null), LEAVE_MS);
+    return () => clearTimeout(t);
+  }, [leaving]);
+
+  const shown = placeBrushes(brushes, slots);
+  const gone = leaving ? placeBrushes(leaving.brushes, slots) : [];
+  const n = shown.length;
+  const enterDir = entered && entered.key === turnKey ? entered.dir : null;
+  const tip = shown.find((p) => p.b.slug === hover);
+  // 한 줄로 이었을 때 원래 붓 줄과 새 붓 줄 사이 거리: 붓 간격 그대로 이어지게 (자리 수 × 붓 간격)
+  const slotCount = slots ?? Math.max(n, leaving?.brushes.length ?? 0);
+  const trainGap = (780 / Math.max(1, slotCount - 1)) * slotCount;
+  // 움직이는 동안 붓 머리가 가는 쪽 반대로 쳐진다 (다음: 왼쪽으로 가니 머리가 오른쪽으로)
+  const sway = enterDir ? ({ "--tilt": `${-enterDir * 9}deg` } as CSSProperties) : undefined;
+
   return (
-    // 양옆에 이전·다음 버튼 자리(90)와 아래에 이름 NAME_ROOM 줄 자리를 늘 비워 두어, 상자를 넘겨도 상자 크기와 자리가 그대로다
-    <svg viewBox={`-90 0 1180 ${height}`} className={className} role="group" aria-label="특수 브러쉬 상자">
+    // 양옆에 이전·다음 버튼 자리(90)를 늘 비워 두어, 상자를 넘겨도 상자 크기와 자리가 그대로다.
+    // 위쪽은 상자 테두리 바깥선(y=23)에서 잘라, 칸 맨 위에 두면 상자가 카운터 윗모서리에 딱 붙는다 (칸이 남아도 위에 붙인다)
+    <svg viewBox="-90 23 1180 381" preserveAspectRatio="xMidYMin meet" className={className} role="group" aria-label="특수 브러쉬 상자">
+      <defs>
+        {/* 넘길 때 붓이 상자 옆벽 안쪽에서만 보이게 자른다 (위쪽은 손잡이가 올라와도 잘리지 않게 넉넉히) */}
+        <clipPath id="brush-box-inside">
+          <path d="M104 -40H896L966 362H34Z" />
+        </clipPath>
+      </defs>
       {prev && <PageButton dir="prev" turn={prev} />}
       {next && <PageButton dir="next" turn={next} />}
       {/* 상자 */}
       <path d="M80 26H920L986 366H14Z" fill={WOOD_DARK} stroke={LINE} strokeWidth="6" strokeLinejoin="round" />
       <path d="M98 42H902L960 352H40Z" fill="#9E2433" />
       <path d="M98 42H902L912 96H88Z" fill="#000000" opacity="0.18" />
-      {brushes.map((b, i) => {
-        const dx = xs[i] - pivot.x;
-        const dy = headY - pivot.y;
-        const len = Math.hypot(dx, dy);
-        const ox = xs[i] - (dx / len) * HEAD_CENTER;
-        const oy = headY - (dy / len) * HEAD_CENTER;
-        const angle = (-Math.atan2(dx, dy) * 180) / Math.PI;
-        return (
-          <g key={b.slug} transform={`translate(${ox} ${oy}) rotate(${angle})`}>
-            <Brush brush={b} selected={selected === b.slug} onPick={() => onPick(b)} />
-          </g>
-        );
-      })}
+      <g clipPath={leaving ? "url(#brush-box-inside)" : undefined}>
+        {/* 원래 붓과 새 붓을 한 줄로 이어 붙여(붓 간격 그대로) 한꺼번에 민다. 다음 상자면 왼쪽으로, 이전 상자면 오른쪽으로 */}
+        <g
+          key={`train-${turnKey}`}
+          className={enterDir ? "brush-train" : undefined}
+          style={enterDir ? ({ "--slide": `${enterDir * trainGap}px` } as CSSProperties) : undefined}
+        >
+          {leaving &&
+            gone.map(({ b, ox, oy, angle }) => (
+              <g key={`${leaving.key}-${b.slug}`} transform={`translate(${-leaving.dir * trainGap} 0)`} className="pointer-events-none">
+                <g className="brush-sway" style={sway}>
+                  <g transform={`translate(${ox} ${oy}) rotate(${angle})`}>
+                    <Brush brush={b} selected={false} onPick={() => {}} onHover={() => {}} />
+                  </g>
+                </g>
+              </g>
+            ))}
+          {shown.map(({ b, ox, oy, angle }) => (
+            <g key={`${turnKey}-${b.slug}`} className={enterDir ? "brush-sway" : undefined} style={enterDir ? sway : undefined}>
+              <g transform={`translate(${ox} ${oy}) rotate(${angle})`}>
+                <Brush brush={b} selected={selected === b.slug} onPick={() => onPick(b)} onHover={(on) => setHover((h) => (on ? b.slug : h === b.slug ? null : h))} />
+              </g>
+            </g>
+          ))}
+        </g>
+      </g>
       {/* 앞판 */}
       <rect x="6" y="362" width="988" height="34" rx="6" fill={WOOD} stroke={LINE} strokeWidth="6" />
       <path d="M20 372H980" stroke={WOOD_LIGHT} strokeWidth="4" />
-      {/* 이름·가격표 */}
-      {brushes.map((b, i) => (
-        <g key={b.slug} className="cursor-pointer" onClick={() => onPick(b)}>
-          <path d={`M${xs[i]} 396v8`} stroke={LINE} strokeWidth="3" />
-          <rect x={xs[i] - TAG_W / 2} y="404" width={TAG_W} height={54 + tagExtra} rx="8" fill={b.owned ? "#EAF6DA" : "#FFF8EC"} stroke={selected === b.slug ? "#FFD23F" : LINE} strokeWidth={selected === b.slug ? 5 : 3} />
-          {names[i].map((line, k, lines) => (
-            // 이름표보다 줄이 적은 이름은 이름 자리 가운데에 둔다
-            <text key={k} x={xs[i]} y={428 + ((tagLines - lines.length) * NAME_LINE) / 2 + k * NAME_LINE} textAnchor="middle" fontSize={NAME_SIZE} fontWeight="900" fill={LINE}>
-              {line}
-            </text>
-          ))}
-          <text x={xs[i]} y={452 + tagExtra} textAnchor="middle" fontSize="15" fontWeight="800" fill={b.owned ? "#3B6D11" : "#B8262B"}>
-            {b.owned ? "보유" : `${b.price}셀`}
-          </text>
-        </g>
-      ))}
+      {/* 붓 옆 이름표: 다른 붓보다 위에 보이도록 맨 나중에 그린다 */}
+      {tip && <BrushTip key={tip.b.slug} brush={tip.b} x={tip.x} />}
     </svg>
   );
 }

@@ -5,7 +5,7 @@
 //     안 산 붓은 🔒 가격이 붙고, 누르면 상점(#/shop)으로 간다. 상점에서 나오면 이 그리기 화면으로 돌아온다
 //   스포이드: 굵기·색 대신 "원하는 색깔에 찍어 보세요" 안내만 보여 준다 (색을 가져오면 바로 브러쉬로 바뀐다)
 // 특수 브러쉬 목록·구매: lib/specialBrushes.ts → GET/POST /api/brushes
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { BRUSH_CATEGORIES } from "../../lib/api";
 import { patternFor, useBrushTextures } from "../../lib/drawing/brushPatterns";
 import { comboText } from "../../lib/drawing/shortcuts";
@@ -52,7 +52,7 @@ function drawBrush(ctx: CanvasRenderingContext2D, slug: string, color: string) {
   bristles.closePath();
   ctx.fillStyle = "#ffffff";
   ctx.fill(bristles);
-  ctx.fillStyle = patternFor(ctx, slug, color, 0.8);
+  ctx.fillStyle = patternFor(ctx, slug, color, 0.8, true);
   ctx.fill(bristles);
   ctx.save();
   ctx.clip(bristles);
@@ -101,12 +101,15 @@ function BrushArt({ slug, color }: { slug: string; color: string }) {
   return <canvas ref={ref} width={BRUSH_W * 2} height={BRUSH_H * 2} style={{ width: BRUSH_W, height: BRUSH_H }} aria-hidden="true" />;
 }
 
-export function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+export function Section({ title, sub, action, children }: { title: string; sub?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="mt-5 first:mt-0">
-      <h3 className="mb-2 text-sm font-extrabold">
-        {title}
-        {sub && <span className="ml-1 text-xs font-bold text-ink-muted">· {sub}</span>}
+      <h3 className="mb-2 flex items-center justify-between gap-2 text-sm font-extrabold">
+        <span>
+          {title}
+          {sub && <span className="ml-1 text-xs font-bold text-ink-muted">· {sub}</span>}
+        </span>
+        {action}
       </h3>
       {children}
     </section>
@@ -175,7 +178,7 @@ function PatternDot({ slug, color, size }: { slug: string; color: string; size: 
     ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
-    ctx.fillStyle = patternFor(ctx, slug, color, 0.5);
+    ctx.fillStyle = patternFor(ctx, slug, color, 0.5, true);
     ctx.fill();
   }, [slug, color, size, texturesLoaded]);
   return (
@@ -237,24 +240,99 @@ function goToShop(slug?: string) {
   navigate(`/shop?${params}`);
 }
 
+/** 특수 브러쉬 목록을 펼쳐 둘지 (localStorage, "0" 이면 접음) */
+const LIST_OPEN_KEY = "drawing.specialBrushListOpen";
+
 function SpecialBrushes({ tools }: { tools: DrawingTools }) {
   const specials = useSpecialBrushes(true);
   const { special, pickSpecial, paintColor } = tools;
+  // 목록을 접었는지. 다른 도구를 골랐다 돌아와도 그대로 두려고 브라우저에 기억한다
+  const [open, setOpen] = useState(() => localStorage.getItem(LIST_OPEN_KEY) !== "0");
+  const toggle = () => {
+    setOpen((o) => {
+      localStorage.setItem(LIST_OPEN_KEY, o ? "0" : "1");
+      return !o;
+    });
+  };
+  const current = specials.brushes?.find((b) => b.slug === special);
+  // 산 붓을 맨 위에, 안 산 붓을 그 아래에 모은다 (각 묶음 안에서는 원래 종류 순서 그대로)
+  const sorted = specials.brushes ? [...specials.brushes.filter((b) => b.owned), ...specials.brushes.filter((b) => !b.owned)] : [];
+  const recent = tools.recentSpecials.flatMap((slug) => specials.brushes?.find((b) => b.slug === slug && b.owned) ?? []);
 
   return (
-    <Section title="특수 브러쉬">
+    <Section
+      title="특수 브러쉬"
+      action={
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-controls="special-brush-list"
+          className="flex items-center gap-1 rounded-full border border-sky-deep/30 px-2 py-0.5 text-[11px] font-black text-sky-deep hover:bg-sky-soft"
+        >
+          {open ? "목록 닫기" : "목록 열기"}
+          <span className={`inline-block transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden="true">
+            ▾
+          </span>
+        </button>
+      }
+    >
       {specials.error && <p className="text-xs font-bold text-red-600">{specials.error}</p>}
       {!specials.brushes && !specials.error && <p className="text-xs font-medium text-ink-muted">불러오는 중…</p>}
+      {/* 방금 쓴 브러쉬: 일반 브러쉬의 "방금 쓴 색"처럼 최근에 칠한 무늬 5개를 동그라미로 보여 준다 (지금 가진 붓만) */}
+      {specials.brushes && (
+        <div className="mb-3">
+          <p className="mb-1.5 text-xs font-extrabold">방금 쓴 브러쉬</p>
+          {recent.length ? (
+            <div className="flex flex-wrap gap-2">
+              {recent.map((b) => (
+                <button
+                  key={b.slug}
+                  type="button"
+                  title={b.name}
+                  aria-label={b.name}
+                  aria-pressed={special === b.slug}
+                  onClick={() => pickSpecial(b.slug)}
+                  className={`rounded-full transition-transform hover:scale-110 ${special === b.slug ? "ring-2 ring-ink ring-offset-2" : ""}`}
+                >
+                  <PatternDot slug={b.slug} color={paintColor} size={32} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs font-medium text-ink-muted">특수 브러쉬로 칠하면 여기에 모여요.</p>
+          )}
+        </div>
+      )}
+      {/* 목록을 접었을 때는 지금 고른 붓 이름만 보여 준다 */}
+      {!open && specials.brushes && (
+        <p className="text-xs font-bold text-ink-muted">
+          {current ? (
+            <>
+              고른 붓: <span className="text-sky-deep">{current.name}</span>
+            </>
+          ) : (
+            "목록을 열어 붓을 골라 보세요."
+          )}
+        </p>
+      )}
       {/* 붓은 패널 오른쪽 모서리에서 시작해 머리가 왼쪽을 본다. 고른 붓은 왼쪽으로 쏙 나오고, 나머지는 오른쪽 모서리 밖으로 조금 들어가 있다.
           안 산 붓을 누르면 상점으로 가서 그 붓을 보여 준다 */}
-      <div className="-mr-4 flex flex-col overflow-x-hidden">
-        {specials.brushes?.map((b, i, list) => {
+      <div id="special-brush-list" className={`-mr-4 flex-col overflow-x-hidden ${open ? "flex" : "hidden"}`}>
+        {sorted.map((b, i, list) => {
           const active = special === b.slug;
-          // 목록은 종류(무늬·반짝이·사이버틱·삼색반짝이) 순서라, 종류가 바뀌는 자리에 이름을 붙인다
-          const heading = list[i - 1]?.category !== b.category ? BRUSH_CATEGORIES.find((c) => c.id === b.category)?.label : null;
+          // 산 붓·안 산 붓 묶음이 바뀌는 자리에 큰 제목을, 그 안에서 종류(무늬·반짝이·사이버틱·삼색반짝이)가 바뀌는 자리에 작은 제목을 붙인다
+          const prev = list[i - 1];
+          const newOwnership = !prev || prev.owned !== b.owned;
+          const kind = newOwnership || prev.category !== b.category ? BRUSH_CATEGORIES.find((c) => c.id === b.category)?.label : null;
           return (
             <Fragment key={b.slug}>
-            {heading && <p className="mb-0.5 mt-2 pr-4 text-[11px] font-black text-sky-deep first:mt-0">{heading}</p>}
+            {newOwnership && (
+              <p className={`mr-4 border-b border-sky-deep/20 pb-1 text-xs font-black text-ink ${i === 0 ? "" : "mt-4"}`}>
+                {b.owned ? "✅ 구매한 브러쉬" : "🔒 구매하지 않은 브러쉬"}
+              </p>
+            )}
+            {kind && <p className="mb-0.5 mt-2 pr-4 text-[11px] font-black text-sky-deep">{kind}</p>}
             <button
               type="button"
               onClick={() => (b.owned ? pickSpecial(b.slug) : goToShop(b.slug))}

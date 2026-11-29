@@ -108,17 +108,48 @@ function Brush({ brush, selected, onPick }: { brush: SpecialBrush; selected: boo
   );
 }
 
-/** 이름표에 들어가게 이름을 줄로 나눈다 (가운데점·띄어쓰기에서 끊고, 한 줄은 6글자까지) */
+/** 이름표: 폭, 이름 글자 크기·줄 높이, 이름이 들어갈 수 있는 폭 (글자 크기는 이름 길이와 상관없이 같다) */
+const TAG_W = 80;
+const NAME_SIZE = 17;
+const NAME_LINE = 19;
+const NAME_MAX_W = TAG_W - 10;
+/** 상자 크기를 정할 때 늘 비워 두는 이름 줄 수 (상자를 넘겨도 상자 크기가 그대로다) */
+const NAME_ROOM = 3;
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+/** 이름표 글꼴로 쓴 글자 폭 */
+function nameWidth(text: string) {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * NAME_SIZE;
+  measureCtx.font = `900 ${NAME_SIZE}px ${getComputedStyle(document.body).fontFamily}`;
+  return measureCtx.measureText(text).width;
+}
+
+/** 한 줄에 들어가는지 (줄 끝 가운데점은 이름표 가장자리로 조금 나가도 괜찮아 빼고 잰다) */
+const fitsLine = (text: string) => nameWidth(text.replace(/·$/, "")) <= NAME_MAX_W;
+
+/** 이름표 폭에 들어가게 이름을 줄로 나눈다 (가운데점·띄어쓰기에서 끊고, 그래도 길면 글자 단위로 끊는다) */
 function nameLines(name: string) {
-  if (name.length <= 5) return [name];
   const parts = name.split(/(?<=·)|\s+/).filter(Boolean);
   const lines: string[] = [];
   for (const part of parts) {
     const last = lines[lines.length - 1];
-    if (last !== undefined && (last + part).length <= 6) lines[lines.length - 1] = last + part;
-    else lines.push(part);
+    if (last !== undefined && fitsLine(last + part)) {
+      lines[lines.length - 1] = last + part;
+      continue;
+    }
+    // 한 조각이 한 줄보다 길면 들어가는 만큼씩 자른다
+    let line = "";
+    for (const ch of part) {
+      if (line && !fitsLine(line + ch)) {
+        lines.push(line);
+        line = "";
+      }
+      line += ch;
+    }
+    lines.push(line);
   }
-  return lines.slice(0, 3);
+  return lines;
 }
 
 type PageTurn = { label: string; onClick: () => void };
@@ -172,9 +203,14 @@ export function BrushBox({ brushes, slots, selected, onPick, prev, next, classNa
   // 모든 붓 손잡이가 상자 위쪽 먼 한 점을 향하게 해서 부채꼴로 퍼지게 한다
   const pivot = { x: 500, y: -520 };
   const headY = 300;
+  // 이름표는 이름 줄 수만큼 아래로 늘어난다. 한 상자 안의 이름표는 가장 긴 이름에 맞춰 높이를 맞춘다
+  const names = brushes.map((b) => nameLines(b.name));
+  const tagLines = Math.max(1, ...names.map((l) => l.length));
+  const tagExtra = (tagLines - 1) * NAME_LINE;
+  const height = 470 + (Math.max(NAME_ROOM, tagLines) - 1) * NAME_LINE;
   return (
-    // 양옆에 이전·다음 버튼 자리(90)를 늘 비워 두어, 상자를 넘겨도 상자 크기와 자리가 그대로다
-    <svg viewBox="-90 0 1180 470" className={className} role="group" aria-label="특수 브러쉬 상자">
+    // 양옆에 이전·다음 버튼 자리(90)와 아래에 이름 NAME_ROOM 줄 자리를 늘 비워 두어, 상자를 넘겨도 상자 크기와 자리가 그대로다
+    <svg viewBox={`-90 0 1180 ${height}`} className={className} role="group" aria-label="특수 브러쉬 상자">
       {prev && <PageButton dir="prev" turn={prev} />}
       {next && <PageButton dir="next" turn={next} />}
       {/* 상자 */}
@@ -201,17 +237,14 @@ export function BrushBox({ brushes, slots, selected, onPick, prev, next, classNa
       {brushes.map((b, i) => (
         <g key={b.slug} className="cursor-pointer" onClick={() => onPick(b)}>
           <path d={`M${xs[i]} 396v8`} stroke={LINE} strokeWidth="3" />
-          <rect x={xs[i] - 40} y="404" width="80" height="54" rx="8" fill={b.owned ? "#EAF6DA" : "#FFF8EC"} stroke={selected === b.slug ? "#FFD23F" : LINE} strokeWidth={selected === b.slug ? 5 : 3} />
-          {nameLines(b.name).map((line, k, lines) => {
-            const size = lines.length === 1 ? 17 : lines.length === 2 ? 13 : 11;
-            const top = lines.length === 1 ? 428 : lines.length === 2 ? 419 : 415;
-            return (
-              <text key={k} x={xs[i]} y={top + k * (size + 1)} textAnchor="middle" fontSize={size} fontWeight="900" fill={LINE}>
-                {line}
-              </text>
-            );
-          })}
-          <text x={xs[i]} y="452" textAnchor="middle" fontSize="15" fontWeight="800" fill={b.owned ? "#3B6D11" : "#B8262B"}>
+          <rect x={xs[i] - TAG_W / 2} y="404" width={TAG_W} height={54 + tagExtra} rx="8" fill={b.owned ? "#EAF6DA" : "#FFF8EC"} stroke={selected === b.slug ? "#FFD23F" : LINE} strokeWidth={selected === b.slug ? 5 : 3} />
+          {names[i].map((line, k, lines) => (
+            // 이름표보다 줄이 적은 이름은 이름 자리 가운데에 둔다
+            <text key={k} x={xs[i]} y={428 + ((tagLines - lines.length) * NAME_LINE) / 2 + k * NAME_LINE} textAnchor="middle" fontSize={NAME_SIZE} fontWeight="900" fill={LINE}>
+              {line}
+            </text>
+          ))}
+          <text x={xs[i]} y={452 + tagExtra} textAnchor="middle" fontSize="15" fontWeight="800" fill={b.owned ? "#3B6D11" : "#B8262B"}>
             {b.owned ? "보유" : `${b.price}셀`}
           </text>
         </g>

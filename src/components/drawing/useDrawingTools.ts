@@ -60,6 +60,23 @@ export function saveRecent(colors: string[]) {
     // 저장할 수 없는 환경이면 이번 화면에서만 기억한다
   }
 }
+/** 방금 쓴 특수 브러쉬: 칠한 무늬(DB special_brushes.slug)를 최근 순서로 RECENT_MAX 개까지 이 브라우저에 저장한다 */
+const RECENT_SPECIALS_KEY = "dorobus.recentSpecials";
+function loadRecentSpecials(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RECENT_SPECIALS_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string" && hasPattern(s)).slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+function saveRecentSpecials(slugs: string[]) {
+  try {
+    localStorage.setItem(RECENT_SPECIALS_KEY, JSON.stringify(slugs));
+  } catch {
+    // 저장할 수 없는 환경이면 이번 화면에서만 기억한다
+  }
+}
 /** 색칠 붓 굵기 범위 (캔버스 픽셀). 작은 곳은 아주 가늘게, 넓은 곳은 굵게 칠한다 (0이면 아무것도 칠해지지 않아 1부터) */
 export const PAINT_MIN_SIZE = 1;
 export const PAINT_MAX_SIZE = 120;
@@ -115,6 +132,7 @@ export function useDrawingTools(
   const [special, setSpecial] = useState<string | null>(boughtBrush);
   const [paintColor, setPaintColor] = useState(BASIC_COLORS[4].color);
   const [recentColors, setRecentColors] = useState<string[]>(loadRecent);
+  const [recentSpecials, setRecentSpecials] = useState<string[]>(loadRecentSpecials);
   // 색칠 붓 굵기는 펜과 범위가 달라 따로 둔다 (DB 설정에는 저장하지 않는다)
   const [paintSize, setPaintSize] = useState(40);
 
@@ -182,6 +200,16 @@ export function useDrawingTools(
         return next;
       });
     }
+    // 특수 브러쉬로 칠했으면 그 무늬를 방금 쓴 브러쉬 맨 앞에 둔다
+    if (stroke.type === "paint" && stroke.pattern) {
+      const slug = stroke.pattern;
+      setRecentSpecials((prev) => {
+        if (prev[0] === slug) return prev;
+        const next = [slug, ...prev.filter((s) => s !== slug)].slice(0, RECENT_MAX);
+        saveRecentSpecials(next);
+        return next;
+      });
+    }
   }, []);
 
   const undo = useCallback(() => {
@@ -246,6 +274,8 @@ export function useDrawingTools(
     paintColor,
     setPaintColor,
     recentColors,
+    /** 방금 쓴 특수 브러쉬 무늬 (최근 순서, 최대 RECENT_MAX 개) */
+    recentSpecials,
     smoothing,
     fade,
     fadeEnabled,

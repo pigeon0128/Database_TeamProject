@@ -10,7 +10,7 @@
 //   캔버스의 "뒤로"나 다른 붓을 누르면 캔버스는 오른쪽 화면 밖으로 돌아가고, 말풍선은 다시 오른쪽으로 돌아온다.
 //   그리기 화면의 특수 브러쉬에서 오면(#/shop?from=<그리던 화면>&brush=<붓>) 브러쉬 상자와 그 붓부터 보여 주고,
 //   "그리기로 돌아가기"를 누르면 그리던 화면으로 돌아가 그림을 이어 그린다. 고른 붓을 가지고 있으면 그 붓을 쥐여 보낸다.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BRUSH_CATEGORIES, type BrushCategory, type SpecialBrush } from "../lib/api";
 import { useSpecialBrushes } from "../lib/specialBrushes";
 import { isAppPath, navigate, queryParam } from "../router";
@@ -31,26 +31,79 @@ type Bubble = { text: string; brush?: SpecialBrush; buy?: boolean };
 const brushBubble = (b: SpecialBrush): Bubble =>
   b.owned ? { text: `${b.name} 브러쉬는 이미 가지고 있어요. 그리기에서 써 보세요!`, brush: b } : { text: `${b.name} 브러쉬는 ${b.price}셀이에요. 살까요?`, brush: b, buy: true };
 
-/** 말풍선 바탕에 두르는 4px 테두리(상하좌우로 밀어 겹친 그림자)와 은은한 그림자 */
-const BUBBLE_OUTLINE = [
-  "drop-shadow(4px 0 0 #2B1A1A)",
-  "drop-shadow(-4px 0 0 #2B1A1A)",
-  "drop-shadow(0 4px 0 #2B1A1A)",
-  "drop-shadow(0 -4px 0 #2B1A1A)",
-  "drop-shadow(0 10px 14px rgba(30, 130, 220, 0.14))",
-].join(" ");
+/** 말풍선 테두리 굵기·색 */
+const BUBBLE_STROKE = 4;
+const BUBBLE_INK = "#2B1A1A";
+/** 꼬리가 몸통 밖으로 나오는 길이와 꼬리 뿌리 높이 (px) */
+const TAIL_OUT = 18;
+const TAIL_BASE = 26;
+
+/**
+ * 말풍선 몸통과 꼬리를 한 줄로 이은 테두리 (w×h 칸에 맞춘다. 꼬리는 왼쪽 아래에서 캐릭터 쪽으로 나온다).
+ * 몸통 모서리는 칸이 낮으면 덜 둥글게 해서, 한 줄짜리 짧은 말에서도 꼬리가 반듯한 옆면에 붙는다.
+ */
+function bubblePath(w: number, h: number) {
+  const inset = BUBBLE_STROKE / 2;
+  const x0 = inset;
+  const y0 = inset;
+  const x1 = w - inset;
+  const y1 = h - inset;
+  const r = Math.min(28, (y1 - y0) * 0.3);
+  const base = Math.min(TAIL_BASE, y1 - y0 - 2 * r);
+  const tailBottom = y1 - r;
+  const tailTop = tailBottom - base;
+  const tipY = tailBottom - base * 0.25;
+  return [
+    `M${x0 + r} ${y0}`,
+    `H${x1 - r}`,
+    `A${r} ${r} 0 0 1 ${x1} ${y0 + r}`,
+    `V${y1 - r}`,
+    `A${r} ${r} 0 0 1 ${x1 - r} ${y1}`,
+    `H${x0 + r}`,
+    `A${r} ${r} 0 0 1 ${x0} ${y1 - r}`,
+    `V${tailBottom}`,
+    `L${x0 - TAIL_OUT} ${tipY}`,
+    `L${x0} ${tailTop}`,
+    `V${y0 + r}`,
+    `A${r} ${r} 0 0 1 ${x0 + r} ${y0}`,
+    "Z",
+  ].join(" ");
+}
 
 function SpeechBubble({ bubble, side, cells, busy, onBuy, onTry, onCancel }: { bubble: Bubble; side: "left" | "right"; cells: number | null; busy: boolean; onBuy: () => void; onTry: () => void; onCancel: () => void }) {
   const short = bubble.buy && bubble.brush && cells !== null && cells < bubble.brush.price;
+  // 대사마다 말풍선 크기가 다르므로, 글자가 놓인 칸의 크기를 재서 그 크기에 맞는 말풍선을 그린다
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const box = boxRef.current!;
+    const measure = () => setSize((s) => (s && s.w === box.offsetWidth && s.h === box.offsetHeight ? s : { w: box.offsetWidth, h: box.offsetHeight }));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div className="relative w-max max-w-[min(34rem,42vw)] px-7 py-5 text-[clamp(0.95rem,2.2vh,1.15rem)] font-extrabold leading-snug">
-      {/* 바탕: 흰 몸통과 꼬리(캐릭터 쪽)를 한 덩어리로 그리고, 그 덩어리 바깥에 테두리를 한 번에 두른다. 그래서 꼬리 이음새가 끊기지 않는다 */}
-      <div className="absolute inset-1" style={{ filter: BUBBLE_OUTLINE }} aria-hidden="true">
-        <div className="absolute inset-0 rounded-[1.75rem] bg-white" />
-        <svg viewBox="0 0 22 30" className={`absolute bottom-4 h-[30px] w-[22px] ${side === "right" ? "-left-[18px]" : "-right-[18px] -scale-x-100"}`}>
-          <path d="M22 0L0 15L22 30Z" fill="#FFFFFF" />
+    <div ref={boxRef} className="relative w-max max-w-[min(34rem,42vw)] px-7 py-5 text-[clamp(0.95rem,2.2vh,1.15rem)] font-extrabold leading-snug">
+      {/* 바탕: 흰 몸통과 꼬리(캐릭터 쪽)를 한 줄의 테두리로 그려 꼬리 이음새가 어긋나지 않는다. 왼쪽에 설 때는 좌우를 뒤집는다 */}
+      {size && (
+        <svg
+          width={size.w}
+          height={size.h}
+          className="absolute inset-0 overflow-visible"
+          style={{ filter: "drop-shadow(0 10px 14px rgba(30, 130, 220, 0.14))" }}
+          aria-hidden="true"
+        >
+          <path
+            d={bubblePath(size.w, size.h)}
+            transform={side === "left" ? `translate(${size.w} 0) scale(-1 1)` : undefined}
+            fill="#FFFFFF"
+            stroke={BUBBLE_INK}
+            strokeWidth={BUBBLE_STROKE}
+            strokeLinejoin="round"
+          />
         </svg>
-      </div>
+      )}
       <p className="relative" aria-live="polite">{bubble.text}</p>
       {bubble.brush && (
         <div className="relative mt-3 flex gap-2 whitespace-nowrap">
@@ -83,13 +136,13 @@ const panel = "rounded-2xl border-4 border-[#F3E2C4] bg-[#2A1C17]/75 text-[#FFF8
 
 /** 오른쪽 메뉴 칸의 한 줄: 마우스를 올리면 앞에 하트가 나온다 */
 function MenuItem({ label, sub, small, onClick }: { label: string; sub?: string; small?: boolean; onClick: () => void }) {
-  // small: 종류 4개가 스크롤 없이 한 칸에 들어가게 글자와 줄 간격을 줄인다 (창 높이에 따라 작아진다)
-  const text = small ? "text-[clamp(0.8rem,2vh,1.15rem)]" : "text-[clamp(1.05rem,2.6vh,1.45rem)]";
+  // small: 종류 4개가 스크롤 없이 한 칸에 들어가게 줄 간격을 줄인다 (글자는 최대 24px, 창이 낮으면 작아진다)
+  const text = small ? "text-[clamp(0.95rem,3.2vh,1.5rem)]" : "text-[clamp(1.05rem,3.2vh,1.5rem)]";
   return (
     <button type="button" onClick={onClick} className={`group flex w-full items-center gap-2 rounded-lg px-2 text-left transition hover:bg-white/10 ${small ? "py-[clamp(0rem,0.4vh,0.25rem)]" : "py-1.5"}`}>
       <span className={`${text} text-[#E8473F] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100`} aria-hidden="true">♥</span>
       <span className={`${text} font-black leading-tight`}>{label}</span>
-      {sub && <span className="ml-auto text-[clamp(0.7rem,1.6vh,0.95rem)] font-bold text-[#F3E2C4]/70">{sub}</span>}
+      {sub && <span className={`ml-auto font-bold text-[#F3E2C4]/70 ${small ? "text-[clamp(0.8rem,2.8vh,1.5rem)]" : "text-[clamp(0.7rem,1.6vh,0.95rem)]"}`}>{sub}</span>}
     </button>
   );
 }

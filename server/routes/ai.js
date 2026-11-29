@@ -554,7 +554,7 @@ aiRoutes.post("/advice", requireUser, async (req, res) => {
 const KEEP_MS = 2 * 60 * 60 * 1000;
 /** 사용자 한 명이 보관할 수 있는 그림 수 (오래된 것부터 지운다) */
 const KEEP_PER_USER = 12;
-const IMAGE_ID = /^[0-9a-f-]{36}$/;
+const IMAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 async function keepImage(userId, image, title) {
   const dir = aiTempDir(userId);
@@ -645,9 +645,18 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
       aiArtworkId,
       req.userId,
     ]);
+    // Legacy keys can be shared or point outside the AI artwork namespace.
+    const key = rows[0]?.image_key;
+    if (key === aiArtworkKey(req.userId, aiArtworkId)) {
+      const references = await client.query(
+        `SELECT 1 FROM user_ai_artworks WHERE image_key = $1
+         UNION ALL SELECT 1 FROM user_artworks WHERE image_key = $1 LIMIT 1`,
+        [key],
+      );
+      if (!references.rowCount) imageKey = key;
+    }
     await client.query("COMMIT");
     if (!rows.length) return res.status(404).json({ error: "이미 지워진 그림이에요." });
-    imageKey = rows[0].image_key;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     throw err;
@@ -655,47 +664,68 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
     client.release();
   }
   // 파일은 DB 에서 지운 뒤에 지운다 (파일을 못 지워도 목록에서는 사라진다)
-  if (imageKey) await removeFile(imageKey).catch((err) => console.error("[ai] AI 그림 파일 삭제 실패:", err.message));
+  if (imageKey) await removeFile(imageKey);
   res.json({ ok: true });
 });
 
 aiRoutes.post("/image/:imageId/myroom", requireUser, async (req, res) => {
   const id = String(req.params.imageId ?? "");
   const dir = aiTempDir(req.userId);
-  const [bytes, meta, info] = IMAGE_ID.test(id)
-    ? await Promise.all([loadFile(`${dir}/${id}.png`), loadFile(`${dir}/${id}.json`), listFiles(dir)])
-    : [null, null, []];
-  const kept = info.find((f) => f.name === `${id}.png`);
-  if (!bytes || !kept || Date.now() - kept.mtime > KEEP_MS) {
-    throw new BadRequest("이 그림은 마이룸에 추가할 수 있는 시간이 지났어요. 💾 PNG 저장으로 내려받아 주세요.");
-  }
-  let title = "AI 그림";
-  try {
-    title = JSON.parse(String(meta)).title || title;
-  } catch {
-    // 이름 파일이 없으면 기본 이름
-  }
-
+  const unavailable = () => new BadRequest("이 그림은 마이룸에 추가할 수 있는 시간이 지났어요. 💾 PNG 저장으로 내려받아 주세요.");
+  if (!IMAGE_ID.test(id)) throw unavailable();
   const client = await pool.connect();
-  let artwork;
+  let row;
+  let writtenKey;
+  let commitStarted = false;
   try {
     await client.query("BEGIN");
-    // 번호를 먼저 받아 파일 경로를 정하고, 파일을 쓴 뒤 경로를 채운다 (파일을 못 쓰면 행도 남기지 않는다)
-    const { rows } = await client.query("INSERT INTO user_ai_artworks (user_id, title, image_key) VALUES ($1, $2, '') RETURNING ai_artwork_id", [req.userId, title]);
-    const aiArtworkId = rows[0].ai_artwork_id;
-    const key = aiArtworkKey(req.userId, aiArtworkId);
-    await saveFile(key, bytes);
-    await client.query("UPDATE user_ai_artworks SET image_key = $2 WHERE ai_artwork_id = $1", [aiArtworkId, key]);
+    await client.query("SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE", [req.userId]);
+    const existing = await client.query(
+      "SELECT ai_artwork_id, title, image_key FROM user_ai_artworks WHERE user_id = $1 AND source_image_id = $2",
+      [req.userId, id],
+    );
+    row = existing.rows[0];
+    if (!row) {
+      const [bytes, meta, info] = await Promise.all([
+        loadFile(`${dir}/${id}.png`), loadFile(`${dir}/${id}.json`), listFiles(dir),
+      ]);
+      const kept = info.find((f) => f.name === `${id}.png`);
+      if (!bytes?.length || !kept || Date.now() - kept.mtime > KEEP_MS) throw unavailable();
+      let title = "AI 그림";
+      try {
+        const saved = JSON.parse(String(meta))?.title;
+        if (typeof saved === "string" && saved.trim() && saved.length <= MAX_ARTWORK_TITLE) title = saved;
+      } catch {
+        // 이름 파일이 없으면 기본 이름을 쓴다.
+      }
+      const next = await client.query("SELECT nextval(pg_get_serial_sequence('user_ai_artworks', 'ai_artwork_id')) AS id");
+      const aiArtworkId = next.rows[0].id;
+      const key = aiArtworkKey(req.userId, aiArtworkId);
+      const inserted = await client.query(
+        `INSERT INTO user_ai_artworks (ai_artwork_id, user_id, title, image_key, source_image_id)
+         VALUES ($1, $2, $3, $4, $5) RETURNING ai_artwork_id, title, image_key`,
+        [aiArtworkId, req.userId, title, key, id],
+      );
+      row = inserted.rows[0];
+      await saveFile(key, bytes, { flag: "wx" });
+      writtenKey = key;
+    }
+    commitStarted = true;
     await client.query("COMMIT");
-    artwork = { drawingId: AI_ARTWORK_BASE + Number(aiArtworkId), name: title, kind: "ai", slug: null, imageKey: key };
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
+    // Keep the file if the server may have committed before the connection failed.
+    if (writtenKey && (!commitStarted || ["23514", "23505", "23503", "40001", "40P01"].includes(err.code))) {
+      await removeFile(writtenKey);
+    }
     throw err;
   } finally {
     client.release();
   }
-  // 한 번 추가한 그림은 보관함에서 지워 두 번 들어가지 않게 한다
-  await removeFile(`${dir}/${id}.png`);
-  await removeFile(`${dir}/${id}.json`);
-  res.status(201).json({ artwork });
+  // The source ID makes retries safe even if temporary-file cleanup fails.
+  await Promise.all([removeFile(`${dir}/${id}.png`), removeFile(`${dir}/${id}.json`)]);
+  res.status(201).json({ artwork: {
+    drawingId: AI_ARTWORK_BASE + Number(row.ai_artwork_id),
+    name: row.title, kind: "ai", slug: null, imageKey: row.image_key,
+  } });
 });

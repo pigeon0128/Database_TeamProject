@@ -46,10 +46,10 @@ function fileFor(key) {
   return file;
 }
 
-export async function saveFile(key, bytes) {
+export async function saveFile(key, bytes, options) {
   const file = fileFor(key);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, bytes);
+  await writeFile(file, bytes, options);
 }
 
 /** DB 행만 남고 이미지가 사라진 작품은 새로 전시할 수 없다. 경로는 기존 저장소 범위로 제한한다. */

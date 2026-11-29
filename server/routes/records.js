@@ -42,6 +42,7 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
   const client = await pool.connect();
   let newKey = null;
   let oldKeys = [];
+  let commitStarted = false;
   try {
     await client.query("BEGIN");
     // 같은 사용자가 동시에 두 기록을 올려도 최고 기록 판단이 꼬이지 않게 사용자 행을 잠근다
@@ -65,20 +66,36 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
       const removed = await client.query(
         `DELETE FROM user_artworks a USING play_records p
           WHERE a.record_id = p.record_id AND p.user_id = $1 AND p.drawing_id = $2 AND p.record_id <> $3
-          RETURNING a.image_key`,
+          RETURNING a.image_key, a.record_id`,
         [req.userId, drawingId, recordId],
       );
-      oldKeys = removed.rows.map((r) => r.image_key);
-      newKey = artworkKey(req.userId, recordId);
-      await saveFile(newKey, artwork);
+      const ownedKeys = removed.rows
+        .filter((r) => r.image_key === artworkKey(req.userId, r.record_id))
+        .map((r) => r.image_key);
+      if (ownedKeys.length) {
+        const { rows: [schema] } = await client.query("SELECT to_regclass('public.user_ai_artworks') AS ai_artworks");
+        const referenced = await client.query(
+          `SELECT image_key FROM user_artworks WHERE image_key = ANY($1::text[])
+           ${schema.ai_artworks ? "UNION SELECT image_key FROM user_ai_artworks WHERE image_key = ANY($1::text[])" : ""}`,
+          [ownedKeys],
+        );
+        const stillUsed = new Set(referenced.rows.map((r) => r.image_key));
+        oldKeys = ownedKeys.filter((key) => !stillUsed.has(key));
+      }
+      const key = artworkKey(req.userId, recordId);
+      await saveFile(key, artwork, { flag: "wx" });
+      newKey = key;
       await client.query("INSERT INTO user_artworks (record_id, image_key) VALUES ($1, $2)", [recordId, newKey]);
     }
+    commitStarted = true;
     await client.query("COMMIT");
     await Promise.all(oldKeys.map(removeFile));
     res.status(201).json({ recordId: Number(recordId), playedAt: rows[0].played_at, isBest, imageKey: newKey });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
-    if (newKey) await removeFile(newKey);
+    if (newKey && (!commitStarted || ["23514", "23505", "23503", "40001", "40P01"].includes(err.code))) {
+      await removeFile(newKey);
+    }
     throw err;
   } finally {
     client.release();
@@ -92,8 +109,19 @@ recordRoutes.get("/leaderboard", async (req, res) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
   if (!Number.isInteger(drawingId) || drawingId <= 0) throw new BadRequest("그림 정보가 올바르지 않아요.");
   const me = sessionUserId(req);
+  const gradeOption = req.query.grade;
+  if (gradeOption !== undefined && (typeof gradeOption !== "string" || !/^[0-9]$/.test(gradeOption))) {
+    throw new BadRequest("학년은 0~9 사이여야 해요.");
+  }
+  const grade = Number(gradeOption ?? 0);
 
-  const { rows } = await pool.query(
+  const { rows } = grade > 0 ? await pool.query(
+    `SELECT grade_ranking AS ranking, record_id, user_id, nickname, similarity_score, duration_ms, played_at, image_key
+       FROM v_grade_leaderboard
+      WHERE drawing_id = $1 AND grade = $4 AND (grade_ranking <= $2 OR user_id = $3)
+      ORDER BY grade_ranking`,
+    [drawingId, limit, me, grade],
+  ) : await pool.query(
     `WITH best_attempts AS (
         SELECT p.record_id, p.user_id, p.similarity_score, p.duration_ms, p.played_at,
                ROW_NUMBER() OVER (

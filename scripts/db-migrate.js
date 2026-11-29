@@ -1,181 +1,263 @@
-// 데이터베이스 준비: pnpm db:migrate  (예시 데이터까지: pnpm db:migrate --seed)
-//  1. .env 가 없으면 .env.example 로 만들고 로그인 비밀 값을 채운다 (DB 비밀번호만 직접 넣으면 된다)
-//  2. DB(doroland_drawing 등)가 없으면 만든다
-//  3. database/migrations 의 SQL 중 아직 실행하지 않은 것만 번호 순서대로 실행하고 schema_migrations 표에 기록한다
-//  4. 앱의 장면 목록(database/seeds/content.sql)을 넣는다 (이미 있으면 건너뜀)
-// 마이그레이션 010 앞에서는 예전에 DB에 넣었던 완성 그림을 서버 폴더(uploads/)의 파일로 옮긴다.
-// 마이그레이션 012 뒤에서는 지운 대관람차 기록의 완성 그림 파일을 지운다.
-// psql 을 설치하거나 경로를 잡을 필요가 없다 (API 서버와 같은 pg 라이브러리로 접속한다).
+// pnpm db:migrate [--seed] — apply each deployed SQL file and its history in one transaction.
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { artworkKey, removeFile, saveFile, UPLOAD_DIR } from "../server/storage.js";
-
-// 오류는 긴 스택 대신 한 줄로 보여 준다.
-for (const event of ["uncaughtException", "unhandledRejection"]) {
-  process.on(event, (err) => {
-    console.error(`오류: ${err?.message ?? err}`);
-    process.exit(1);
-  });
-}
+import { artworkKey, loadFile, saveFile, UPLOAD_DIR } from "../server/storage.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dbDir = join(root, "database");
+const read = (...parts) => readFileSync(join(dbDir, ...parts), "utf8");
 const withSeed = process.argv.includes("--seed");
 
-// ── 1. .env ───────────────────────────────────────────────
-if (!process.env.DATABASE_URL) {
+function databaseUrl() {
+  if (process.env.DATABASE_URL) {
+    const url = new URL(process.env.DATABASE_URL);
+    if (decodeURIComponent(url.password) === "비밀번호") {
+      throw new Error(".env 의 DATABASE_URL 에 PostgreSQL 비밀번호를 넣어 주세요.");
+    }
+    return url;
+  }
   const envPath = join(root, ".env");
   if (!existsSync(envPath)) {
     copyFileSync(join(root, ".env.example"), envPath);
     const text = readFileSync(envPath, "utf8").replace(/^SESSION_SECRET=.*$/m, `SESSION_SECRET=${randomBytes(32).toString("hex")}`);
     writeFileSync(envPath, text);
-    console.log(".env 파일을 만들었어요. 메모장으로 열어 DATABASE_URL 의 '비밀번호' 자리에 PostgreSQL 비밀번호를 넣고 다시 실행하세요.");
-    console.log("  notepad .env");
-  } else {
-    console.log(".env 에 DATABASE_URL 이 없어요. .env.example 을 참고해 채워 주세요.");
+    throw new Error(".env 파일을 만들었어요. DATABASE_URL 의 '비밀번호'를 바꾸고 다시 실행하세요.");
   }
-  process.exit(1);
+  throw new Error(".env 에 DATABASE_URL 이 없어요. .env.example 을 참고해 채워 주세요.");
 }
 
-const url = new URL(process.env.DATABASE_URL);
-const dbName = decodeURIComponent(url.pathname.slice(1));
-
-// .env.example 의 자리표시 글자를 그대로 둔 경우 (가장 흔한 실수)
-if (decodeURIComponent(url.password) === "비밀번호") {
-  console.error("오류: .env 의 DATABASE_URL 에 아직 '비밀번호' 라는 글자가 그대로 있어요.");
-  console.error("  notepad .env 로 열어 그 자리에 PostgreSQL 설치 때 정한 비밀번호를 넣고 다시 실행하세요.");
-  process.exit(1);
-}
-
-async function connect(connectionString) {
-  const client = new pg.Client({ connectionString });
+async function connect(url) {
+  const client = new pg.Client({ connectionString: url.href });
   await client.connect();
   return client;
 }
 
-// ── 2. DB 만들기 ─────────────────────────────────────────
-let client;
-try {
-  client = await connect(url.toString());
-} catch (err) {
-  if (err.code !== "3D000") throw explain(err); // 3D000: DB가 없음
-  const admin = new URL(url);
-  admin.pathname = "/postgres";
-  const adminClient = await connect(admin.toString()).catch((e) => {
-    throw explain(e);
-  });
-  await adminClient.query(`CREATE DATABASE "${dbName.replaceAll('"', '""')}"`);
-  await adminClient.end();
-  console.log(`DB "${dbName}" 를 만들었어요.`);
-  client = await connect(url.toString());
+async function connectOrCreate(url) {
+  try {
+    return await connect(url);
+  } catch (err) {
+    if (err.code !== "3D000") throw err;
+  }
+  const dbName = decodeURIComponent(url.pathname.slice(1));
+  const adminUrl = new URL(url);
+  adminUrl.pathname = "/postgres";
+  const admin = await connect(adminUrl);
+  try {
+    await admin.query("SET lock_timeout = '5s'");
+    await admin.query("SELECT pg_advisory_lock(1146049103, hashtext($1))", [dbName]);
+    const existing = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [dbName]);
+    if (!existing.rowCount) {
+      await admin.query(`CREATE DATABASE "${dbName.replaceAll('"', '""')}"`);
+      console.log(`DB "${dbName}" 를 만들었어요.`);
+    }
+  } finally {
+    await admin.end();
+  }
+  return connect(url);
 }
 
-function explain(err) {
-  if (err.code === "28P01") return new Error("PostgreSQL 비밀번호가 맞지 않아요. .env 의 DATABASE_URL 을 확인하세요.");
-  if (err.code === "ECONNREFUSED") return new Error("PostgreSQL 에 연결할 수 없어요. PostgreSQL 이 설치·실행 중인지 확인하세요.");
-  return err;
+// Deployed files have one outer BEGIN/COMMIT. The runner owns that boundary.
+function transactionBody(sql, file) {
+  const header = /^(?:[ \t]*(?:--[^\r\n]*)?[\r\n])*[ \t]*BEGIN[ \t]*;/i;
+  const footer = /\bCOMMIT[ \t]*;\s*$/i;
+  if (!header.test(sql) || !footer.test(sql)) throw new Error(`${file}: BEGIN/COMMIT 래퍼를 확인하세요.`);
+  return sql.replace(header, "").replace(footer, "");
 }
 
-// ── 3. 마이그레이션 ──────────────────────────────────────
-await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
-  filename TEXT PRIMARY KEY,
-  applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-)`);
-const applied = new Set((await client.query("SELECT filename FROM schema_migrations")).rows.map((r) => r.filename));
+async function transaction(client, run) {
+  await client.query("BEGIN");
+  try {
+    await run();
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  }
+}
 
-// 이 스크립트가 생기기 전에 psql 로 직접 만든 DB: 이미 만들어진 것은 실행한 것으로 기록한다.
-const ALREADY_THERE = {
+const alreadyThere = {
   "001_initial.sql": "SELECT to_regclass('public.users') IS NOT NULL AS ok",
-  "002_auth.sql": "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'password_hash') AS ok",
+  "002_auth.sql": "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'password_hash') AS ok",
   "003_user_settings.sql": "SELECT to_regclass('public.user_settings') IS NOT NULL AS ok",
   "004_drawing_drafts.sql": "SELECT to_regclass('public.drawing_drafts') IS NOT NULL AS ok",
 };
 
-// 마이그레이션 SQL 을 실행하기 전에 할 일 (SQL 만으로는 할 수 없는 일)
-const BEFORE = {
-  // 005 때부터 DB(image_data)에 넣었던 완성 그림을 파일로 꺼내고 그 경로를 image_key 에 채운다.
-  // 그래야 010 이 image_data 칸을 지우고 image_key 를 필수로 바꿔도 그림을 잃지 않는다.
-  "010_artwork_files.sql": async () => {
-    const hasData = (
-      await client.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'user_artworks' AND column_name = 'image_data'")
-    ).rows.length;
-    if (!hasData) return;
-    const { rows } = await client.query(
-      `SELECT a.artwork_id, a.record_id, p.user_id, a.image_data
-         FROM user_artworks a JOIN play_records p ON p.record_id = a.record_id
-        WHERE a.image_data IS NOT NULL AND (a.image_key IS NULL OR TRIM(a.image_key) = '')`,
-    );
-    for (const r of rows) {
-      const key = artworkKey(r.user_id, r.record_id);
-      await saveFile(key, r.image_data);
-      await client.query("UPDATE user_artworks SET image_key = $1 WHERE artwork_id = $2", [key, r.artwork_id]);
-    }
-    if (rows.length) console.log(`  완성 그림 ${rows.length}개를 파일로 옮겼어요 (${UPLOAD_DIR})`);
-  },
-  // 012 가 지우는 대관람차(그림 16번) 기록의 완성 그림 파일 경로를 기억해 두었다가, 마이그레이션이 성공한 뒤에 지운다.
-  "012_playground.sql": async () => {
-    const { rows } = await client.query(
-      `SELECT a.image_key
-         FROM user_artworks a
-         JOIN play_records p ON p.record_id = a.record_id
-         JOIN drawings d ON d.drawing_id = p.drawing_id
-        WHERE d.drawing_id = 16 AND d.title = '대관람차'`,
-    );
-    AFTER["012_playground.sql"] = async () => {
-      for (const r of rows) await removeFile(r.image_key);
-      if (rows.length) console.log(`  대관람차 완성 그림 파일 ${rows.length}개를 지웠어요`);
-    };
-  },
-};
-
-// 마이그레이션 SQL 이 성공한 뒤에 할 일 (BEFORE 에서 정한다)
-const AFTER = {};
-
-const files = readdirSync(join(dbDir, "migrations"))
-  .filter((f) => f.endsWith(".sql"))
-  .sort();
-
-let ran = 0;
-for (const file of files) {
-  if (applied.has(file)) continue;
-  const check = ALREADY_THERE[file];
-  if (applied.size === 0 && check && (await client.query(check)).rows[0].ok) {
-    await client.query("INSERT INTO schema_migrations (filename) VALUES ($1)", [file]);
-    console.log(`  이미 있음  ${file}`);
-    continue;
-  }
-  try {
-    await BEFORE[file]?.();
-    await client.query(readFileSync(join(dbDir, "migrations", file), "utf8"));
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
-    console.error(`  실패      ${file}: ${err.message}`);
-    process.exit(1);
-  }
-  await client.query("INSERT INTO schema_migrations (filename) VALUES ($1)", [file]);
-  await AFTER[file]?.();
-  console.log(`  실행함    ${file}`);
-  ran++;
-}
-if (!ran) console.log("  새로 실행할 마이그레이션이 없어요.");
-
-// ── 4. 예시 데이터(선택)와 장면 목록 ─────────────────────
-if (withSeed) {
-  const seeded = (await client.query("SELECT 1 FROM users WHERE nickname = 'user_A'")).rows.length > 0;
-  const hasChapters = (await client.query("SELECT 1 FROM chapters LIMIT 1")).rows.length > 0;
+async function seedDemo(client) {
+  const seeded = (await client.query("SELECT 1 FROM users WHERE nickname = 'user_A'")).rowCount;
+  const { rows: [{ occupied }] } = await client.query(`SELECT
+    EXISTS (SELECT 1 FROM chapters) OR EXISTS (SELECT 1 FROM users) AS occupied`);
   if (seeded) console.log("  예시 데이터는 이미 있어요.");
-  else if (hasChapters) console.log("  예시 데이터는 빈 DB에서만 넣을 수 있어요 (이미 장면 목록이 있어 건너뜀).");
+  else if (occupied) console.log("  예시 데이터는 사용자나 장면이 없는 빈 DB에서만 넣을 수 있어요.");
   else {
-    await client.query(readFileSync(join(dbDir, "seeds", "dev_seed.sql"), "utf8"));
+    await client.query(transactionBody(read("seeds", "dev_seed.sql"), "dev_seed.sql"));
     console.log("  예시 데이터(dev_seed.sql)를 넣었어요.");
   }
 }
-await client.query(readFileSync(join(dbDir, "seeds", "content.sql"), "utf8"));
-console.log("  장면 목록(content.sql) 확인 완료");
 
-const tables = (await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1")).rows;
-console.log(`완료: 표 ${tables.length}개 (${tables.map((t) => t.table_name).join(", ")})`);
-await client.end();
+async function prepareDinosaurExpansion(client) {
+  await client.query("LOCK TABLE chapters, drawings, creature_profiles IN SHARE ROW EXCLUSIVE MODE");
+  const conflict = await client.query(`
+    WITH expected AS (
+      SELECT 20 + ord AS drawing_id, 18 + ord AS drawing_order, title, slug
+      FROM unnest(
+        ARRAY['티라노사우루스', '브라키오사우루스', '안킬로사우루스', '파라사우롤로푸스',
+              '벨로시랩터', '스피노사우루스', '파키케팔로사우루스'],
+        ARRAY['tyrannosaurus', 'brachiosaurus', 'ankylosaurus', 'parasaurolophus',
+              'velociraptor', 'spinosaurus', 'pachycephalosaurus']
+      ) WITH ORDINALITY AS catalog(title, slug, ord)
+    )
+    SELECT 1 FROM chapters WHERE (chapter_id = 2 OR chapter_order = 2)
+      AND (chapter_id, chapter_order, title) IS DISTINCT FROM (2::bigint, 2, '생물 도감'::varchar)
+    UNION ALL
+    SELECT 1 FROM expected e JOIN drawings d USING (drawing_id)
+      LEFT JOIN creature_profiles p USING (drawing_id)
+      WHERE d.chapter_id <> 2 OR d.drawing_order <> e.drawing_order OR d.title <> e.title
+         OR d.reference_image_key <> 'creatures/dinosaurs/' || e.slug || '-guide.webp'
+         OR (p.drawing_id IS NOT NULL AND (p.slug <> e.slug OR p.category <> 'dinosaur'))
+    LIMIT 1`);
+  if (conflict.rowCount) throw new Error("공룡 도감 ID 또는 챕터가 기존 콘텐츠에 사용 중입니다. 기존 데이터를 보존했어요.");
+  await client.query(`
+    INSERT INTO chapters (chapter_id, title, chapter_order) OVERRIDING SYSTEM VALUE
+    VALUES (2, '생물 도감', 2) ON CONFLICT DO NOTHING`);
+  // 024 uses setval on this sequence. A transactional restart protects the old
+  // sequence position if 024 rolls back and preserves previously allocated IDs.
+  const { rows: [seq] } = await client.query("SELECT last_value, is_called FROM drawings_drawing_id_seq");
+  const next = BigInt(seq.last_value) + BigInt(seq.is_called);
+  await client.query(`ALTER TABLE drawings ALTER COLUMN drawing_id RESTART WITH ${next}`);
+  return next;
+}
+
+async function runMigration(client, file, sql) {
+  if (file === "010_artwork_files.sql") {
+    const hasData = await client.query("SELECT 1 FROM pg_attribute WHERE attrelid = 'user_artworks'::regclass AND attname = 'image_data' AND NOT attisdropped");
+    if (hasData.rowCount) {
+      await client.query("LOCK TABLE play_records, user_artworks IN SHARE ROW EXCLUSIVE MODE");
+      const { rows } = await client.query(`
+        SELECT a.artwork_id, a.record_id, p.user_id, a.image_key, a.image_data
+        FROM user_artworks a JOIN play_records p USING (record_id)
+        WHERE a.image_data IS NOT NULL`);
+      for (const row of rows) {
+        const key = row.image_key?.trim() ? row.image_key : artworkKey(row.user_id, row.record_id);
+        const previous = await loadFile(key);
+        if (previous === null) await saveFile(key, row.image_data, { flag: "wx" });
+        else if (!previous.equals(row.image_data)) throw new Error(`기존 작품 파일과 DB 바이트가 달라 보존을 위해 중단했어요 (artwork_id=${row.artwork_id}).`);
+        await client.query("UPDATE user_artworks SET image_key = $1 WHERE artwork_id = $2", [key, row.artwork_id]);
+      }
+      if (rows.length) console.log(`  완성 그림 ${rows.length}개를 파일에서 확인했어요 (${UPLOAD_DIR})`);
+    }
+  }
+  if (file === "012_playground.sql") {
+    await client.query("LOCK TABLE drawings, play_records, drawing_drafts IN SHARE ROW EXCLUSIVE MODE");
+    const legacy = await client.query(`
+      SELECT 1 FROM drawing_drafts WHERE draft_key = 'story:creature-ferriswheel'
+      UNION ALL
+      SELECT 1 FROM play_records p JOIN drawings d USING (drawing_id)
+      WHERE d.drawing_id = 16 AND d.title = '대관람차' LIMIT 1`);
+    if (legacy.rowCount) throw new Error("012가 삭제할 기존 대관람차 기록/초안이 있어 중단했어요. 백업 및 전환 정책을 먼저 확인하세요.");
+  }
+  if (file === "024_dinosaur_catalog_expansion.sql") {
+    if (withSeed) await seedDemo(client);
+    const next = await prepareDinosaurExpansion(client);
+    await client.query(sql);
+    const { rows: [seq] } = await client.query("SELECT last_value FROM drawings_drawing_id_seq");
+    const nextAfterExpansion = BigInt(seq.last_value) + 1n;
+    await client.query(`ALTER TABLE drawings ALTER COLUMN drawing_id RESTART WITH ${next > nextAfterExpansion ? next : nextAfterExpansion}`);
+    return;
+  }
+  await client.query(sql);
+}
+
+async function recoverGradeHistory(client, file, sql) {
+  if (file === "024_user_grade.sql") {
+    const { rows: [grade] } = await client.query(`
+      SELECT format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull, a.atthasdef,
+             a.attidentity, a.attgenerated, c.contype, c.convalidated, c.connoinherit,
+             COALESCE((to_jsonb(c)->>'conenforced')::boolean, true) AS enforced,
+             pg_get_constraintdef(c.oid) AS definition
+      FROM pg_attribute a LEFT JOIN pg_constraint c
+        ON c.conrelid = a.attrelid AND c.conname = 'chk_users_grade'
+      WHERE a.attrelid = 'users'::regclass AND a.attname = 'grade' AND NOT a.attisdropped`);
+    if (!grade) return false;
+    if (grade.type === "smallint" && !grade.attnotnull && !grade.atthasdef && !grade.attidentity && !grade.attgenerated
+        && grade.contype === "c" && grade.convalidated && grade.enforced && !grade.connoinherit
+        && grade.definition === "CHECK (((grade >= 1) AND (grade <= 9)))") return true;
+    throw new Error("이력에 없는 users.grade 정의가 배포 파일과 다릅니다. 수동 대조가 필요합니다.");
+  }
+  if (file === "025_grade_leaderboard_view.sql") {
+    const definition = `SELECT c.relkind, c.reloptions, pg_get_viewdef(c.oid) AS definition,
+      (SELECT jsonb_agg(jsonb_build_array(a.attname, format_type(a.atttypid, a.atttypmod)) ORDER BY a.attnum)
+       FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS columns
+      FROM pg_class c WHERE c.oid = to_regclass($1)`;
+    const { rows: [view] } = await client.query(definition, ["public.v_grade_leaderboard"]);
+    if (!view) return false;
+    if (view.relkind !== "v" || view.reloptions) throw new Error("이력에 없는 v_grade_leaderboard의 객체 종류 또는 옵션이 다릅니다.");
+    await client.query(sql.replace("CREATE VIEW v_grade_leaderboard", "CREATE TEMP VIEW migration_expected_grade"));
+    const { rows: [expected] } = await client.query(definition, ["pg_temp.migration_expected_grade"]);
+    if (view.definition === expected.definition && JSON.stringify(view.columns) === JSON.stringify(expected.columns)) return true;
+    throw new Error("이력에 없는 v_grade_leaderboard 정의가 배포 파일과 다릅니다. 수동 대조가 필요합니다.");
+  }
+  return false;
+}
+
+async function migrate(client) {
+  // Session lock covers discovery, per-file commits and seeds. Closing the connection releases it.
+  await client.query("SET search_path = public; SET lock_timeout = '5s'");
+  await client.query("SELECT pg_advisory_lock(1146049103, 0)");
+  await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  const applied = new Set((await client.query("SELECT filename FROM schema_migrations")).rows.map((row) => row.filename));
+  const files = readdirSync(join(dbDir, "migrations")).filter((file) => file.endsWith(".sql")).sort();
+  let ran = 0;
+  for (const file of files) {
+    if (applied.has(file)) continue;
+    let recovered = false;
+    try {
+      const sql = transactionBody(read("migrations", file), file);
+      await transaction(client, async () => {
+        recovered = await recoverGradeHistory(client, file, sql);
+        if (!recovered && applied.size === 0 && alreadyThere[file]) {
+          recovered = (await client.query(alreadyThere[file])).rows[0].ok;
+        }
+        if (!recovered) await runMigration(client, file, sql);
+        await client.query("INSERT INTO schema_migrations (filename) VALUES ($1)", [file]);
+      });
+    } catch (err) {
+      throw new Error(`${file}: ${err.message}`, { cause: err });
+    }
+    console.log(`  ${recovered ? "이력 복구" : "실행함   "} ${file}`);
+    ran++;
+  }
+  if (!ran) console.log("  새로 실행할 마이그레이션이 없어요.");
+
+  await transaction(client, async () => {
+    // Restore the old ordering for databases that already passed 024 before this runner.
+    if (withSeed && applied.has("024_dinosaur_catalog_expansion.sql")) await seedDemo(client);
+    await client.query(transactionBody(read("seeds", "content.sql"), "content.sql"));
+  });
+  console.log("  장면 목록(content.sql) 확인 완료");
+  const { rows } = await client.query(`
+    SELECT table_name FROM information_schema.tables
+    WHERE table_schema = 'public' ORDER BY table_name`);
+  console.log(`완료: 관계 ${rows.length}개 (${rows.map((row) => row.table_name).join(", ")})`);
+}
+
+try {
+  const client = await connectOrCreate(databaseUrl());
+  try {
+    await migrate(client);
+  } finally {
+    await client.end();
+  }
+} catch (err) {
+  const code = err.cause?.code ?? err.code;
+  const known = {
+    "28P01": "PostgreSQL 비밀번호가 맞지 않아요. .env 의 DATABASE_URL 을 확인하세요.",
+    ECONNREFUSED: "PostgreSQL 에 연결할 수 없어요. PostgreSQL 이 설치·실행 중인지 확인하세요.",
+  };
+  console.error(`오류: ${known[code] ?? err.message}${code ? ` [${code}]` : ""}`);
+  process.exitCode = 1;
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,13 +11,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import pg from "pg";
+import { AI_ARTWORK_BASE, ROOM } from "../../shared/myroom.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const run = promisify(execFile);
 const read = (path) => readFile(join(root, path), "utf8");
 const legacyMigration = "023_brush_price_100.sql";
 const gradeMigrations = ["024_user_grade.sql", "025_grade_leaderboard_view.sql"];
+const pendingFrom023 = ["024_dinosaur_catalog_expansion.sql", gradeMigrations[0],
+  "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql"];
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
+const imageBytes = Buffer.from(image.split(",")[1], "base64");
 
 function localAdminUrl() {
   const configured = process.env.DOROLAND_TEST_ADMIN_URL;
@@ -31,11 +35,10 @@ function localAdminUrl() {
   return url;
 }
 
-async function applyBaseline(db) {
+async function applyBaseline(db, through = 23) {
   const files = (await readdir(join(root, "database/migrations")))
-    .filter((name) => /^\d{3}_.*\.sql$/.test(name) && Number(name.slice(0, 3)) <= 23)
+    .filter((name) => /^\d{3}_.*\.sql$/.test(name) && Number(name.slice(0, 3)) <= through)
     .sort();
-  assert.equal(files.at(-1), legacyMigration);
   await db.query(
     "CREATE TABLE schema_migrations (filename text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
   );
@@ -44,7 +47,11 @@ async function applyBaseline(db) {
     await db.query(await read("database/migrations/" + name));
     await db.query("INSERT INTO schema_migrations(filename) VALUES ($1)", [name]);
   }
-  await db.query(await read("database/seeds/content.sql"));
+  if (through === 23) {
+    await db.query(await read("database/seeds/content.sql"));
+    // The deployed 023 catalog had three dinosaurs, before the 024 expansion.
+    await db.query("DELETE FROM drawings WHERE drawing_id BETWEEN 21 AND 27");
+  }
 }
 
 async function unusedPort() {
@@ -59,7 +66,7 @@ async function waitForApi(base, api, port) {
   let output = "";
   api.stdout.setEncoding("utf8");
   api.stdout.on("data", (chunk) => { output += chunk; });
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < 300; attempt++) {
     assert.equal(api.exitCode, null, "The API exited during startup");
     // Identify the child listener before sending requests to the released port.
     if (output.includes("[api] http://localhost:" + port + " ")) {
@@ -69,10 +76,10 @@ async function waitForApi(base, api, port) {
     }
     await delay(50);
   }
-  assert.fail("The test API did not become ready");
+  assert.fail("The test API did not become ready: " + output);
 }
 
-test("023 to 025 upgrade and database query contracts", { timeout: 60_000 }, async (t) => {
+test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, async (t) => {
   const adminUrl = localAdminUrl();
   const dbName = "doro_grade_test_" + randomUUID().replaceAll("-", "");
   const testUrl = new URL(adminUrl);
@@ -114,12 +121,12 @@ test("023 to 025 upgrade and database query contracts", { timeout: 60_000 }, asy
   await waitForApi(base, api, port);
 
   let cookie;
-  async function request(path, { body, status = 200 } = {}) {
+  async function request(path, { body, status = 200, method = body === undefined ? "GET" : "POST", session = cookie } = {}) {
     const response = await fetch(base + path, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        ...(cookie ? { Cookie: cookie } : {}),
+        ...(session ? { Cookie: session } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
@@ -143,6 +150,7 @@ test("023 to 025 upgrade and database query contracts", { timeout: 60_000 }, asy
     [exact, 80, image],
     [above, 80.01, image],
     [noImage, 96, null],
+    [olderImage, 81, image],
     [olderImage, 82, image],
     [olderImage, 95, null],
     [story, 91, image],
@@ -163,17 +171,20 @@ test("023 to 025 upgrade and database query contracts", { timeout: 60_000 }, asy
   assert.equal(beforeBoard.me.recordId, records.get(exact.id).recordId);
   assert.ok(beforeBoard.me.imageKey);
 
-  await t.test("the repository runner applies only 024 and 025 and preserves 023 account and results", async () => {
+  await t.test("023 upgrade applies each filename, preserves accounts, results and artwork bytes", async () => {
     const output = await run(process.execPath, ["scripts/db-migrate.js"], { cwd: root, env, timeout: 15_000 });
-    assert.deepEqual(output.stdout.match(/\b\d{3}_[a-z_]+\.sql/g), gradeMigrations);
+    assert.deepEqual(output.stdout.match(/\b\d{3}_[a-z_]+\.sql/g), pendingFrom023);
     const afterMigrations = await applied();
-    assert.deepEqual(afterMigrations.slice(0, -2), beforeMigrations);
-    assert.deepEqual(afterMigrations.slice(-2).map(({ filename }) => filename), gradeMigrations);
+    assert.deepEqual(afterMigrations.slice(0, -pendingFrom023.length), beforeMigrations);
+    assert.deepEqual(afterMigrations.slice(-pendingFrom023.length).map(({ filename }) => filename), pendingFrom023);
     assert.equal((await db.query("SELECT grade FROM users WHERE user_id = $1", [userId])).rows[0].grade, null);
     assert.equal((await db.query("SELECT 1 FROM v_grade_leaderboard WHERE user_id = $1", [userId])).rowCount, 0);
     cookie = undefined;
     assert.deepEqual(await request("/api/auth/login", { body: credentials }), account);
     assert.deepEqual(await request(boardPath), beforeBoard);
+    for (const record of records.values()) {
+      assert.deepEqual(await readFile(join(uploadDirectory, record.imageKey)), imageBytes);
+    }
   });
 
   await t.test("the committed parameterized SQL filters drawing and grade and bounds NULL and large limits", async () => {
@@ -185,6 +196,11 @@ test("023 to 025 upgrade and database query contracts", { timeout: 60_000 }, asy
     assert.equal(legacy.record_id, String(beforeBoard.me.recordId));
     assert.equal(legacy.image_key, beforeBoard.me.imageKey);
     assert.deepEqual(await request(boardPath), beforeBoard);
+    assert.deepEqual(await request(boardPath + "&grade=0"), beforeBoard);
+    const graded = await request(boardPath + "&grade=3");
+    assert.deepEqual(graded, beforeBoard);
+    assert.deepEqual(await request(boardPath + "&grade=9"), { top: [], me: null });
+    await request(boardPath + "&grade=10", { status: 400 });
 
     await db.query(
       `WITH players AS (
@@ -201,6 +217,10 @@ test("023 to 025 upgrade and database query contracts", { timeout: 60_000 }, asy
       Array.from({ length: 50 }, (_, i) => ["grade_player_" + (i + 1), i + 1]));
     assert.deepEqual(await lookup(exact.id, 3, null), top.slice(0, 10));
     assert.deepEqual(await lookup(exact.id, 3, 2), top.slice(0, 2));
+    const outsideTop = await request(boardPath + "&grade=3&limit=2");
+    assert.equal(outsideTop.top.length, 2);
+    assert.equal(outsideTop.me.recordId, beforeBoard.me.recordId);
+    assert.equal(outsideTop.me.ranking, 56);
     assert.deepEqual(await lookup(exact.id, 3, 0), []);
     assert.deepEqual(await lookup(exact.id, null, 10), []);
     assert.deepEqual(await lookup(null, 3, 10), []);
@@ -262,4 +282,261 @@ test("023 to 025 upgrade and database query contracts", { timeout: 60_000 }, asy
     }
     assert.equal(chapters.reduce((total, row) => total + Number(row.collected_drawings), 0), summary.completedArtworks);
   });
+
+  await t.test("AI creation is retryable, owner-scoped and serialized with exhibition deletion", async () => {
+    const dir = join(uploadDirectory, "ai-temp", String(userId));
+    await mkdir(dir, { recursive: true });
+    const imageId = randomUUID();
+    await writeFile(join(dir, imageId + ".png"), imageBytes);
+    await writeFile(join(dir, imageId + ".json"), JSON.stringify({ title: "AI fixture" }));
+    const path = "/api/ai/image/" + imageId + "/myroom";
+    const create = () => request(path, { method: "POST", status: 201 });
+    const [first, retry] = await Promise.all([create(), create()]);
+    assert.deepEqual(first, retry);
+    assert.deepEqual(await create(), first);
+    const { drawingId, imageKey } = first.artwork;
+    assert.ok(drawingId > AI_ARTWORK_BASE);
+    assert.deepEqual(await readFile(join(uploadDirectory, imageKey)), imageBytes);
+    assert.equal((await db.query("SELECT 1 FROM user_ai_artworks WHERE source_image_id = $1", [imageId])).rowCount, 1);
+    const url = "/api/ai/artworks/" + drawingId;
+    const originalCookie = cookie;
+    await request("/api/auth/register", { body: { loginId: "grade_ai_other", password: randomUUID() }, status: 201 });
+    await request(path, { method: "POST", status: 400 });
+    await request(url, { method: "PATCH", body: { title: "other" }, status: 404 });
+    await request(url, { method: "DELETE", status: 404 });
+    cookie = originalCookie;
+    assert.deepEqual(await request(url, { method: "PATCH", body: { title: "새 이름" } }), { title: "새 이름" });
+    assert.equal((await request("/api/ai/artworks")).artworks[0].title, "새 이름");
+
+    const frame = { id: "ai-frame", type: "frame", wall: "back",
+      position: { x: 0, y: 2.5, z: ROOM.halfDepth - 0.12 }, rotation: 0, scale: 1, artworkDrawingId: drawingId };
+    const save = (objects, expectedRevision, status = 200) => request("/api/myroom", {
+      method: "PUT", body: { schemaVersion: 1, expectedRevision, layout: { objects } }, status,
+    });
+    await save([frame], 0);
+    await request(url, { method: "DELETE", status: 409 });
+    await save([], 1);
+    const race = await Promise.all([
+      fetch(base + "/api/myroom", { method: "PUT", headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ schemaVersion: 1, expectedRevision: 2, layout: { objects: [frame] } }) }),
+      fetch(base + url, { method: "DELETE", headers: { Cookie: cookie } }),
+    ]);
+    const statuses = race.map(({ status }) => status);
+    assert.ok([[200, 409], [400, 200]].some((allowed) => String(allowed) === String(statuses)), statuses.join(","));
+    if (statuses[0] === 200) {
+      await save([], 3);
+      await request(url, { method: "DELETE" });
+    }
+    await assert.rejects(readFile(join(uploadDirectory, imageKey)), { code: "ENOENT" });
+    assert.deepEqual(await request("/api/ai/artworks"), { artworks: [] });
+  });
+
+  await t.test("AI database failure and file collision preserve retry input and existing bytes", async () => {
+    const imageId = randomUUID();
+    const path = "/api/ai/image/" + imageId + "/myroom";
+    const temp = join(uploadDirectory, "ai-temp", String(userId), imageId + ".png");
+    await writeFile(temp, imageBytes);
+    await db.query(`CREATE FUNCTION fail_ai_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE check_violation USING MESSAGE = 'fixture commit rejection'; END $$;
+      CREATE CONSTRAINT TRIGGER fail_ai_audit AFTER INSERT ON user_ai_artworks
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_ai_audit()`);
+    await request(path, { method: "POST", status: 500 });
+    await db.query("DROP TRIGGER fail_ai_audit ON user_ai_artworks; DROP FUNCTION fail_ai_audit()");
+    assert.deepEqual(await readFile(temp), imageBytes);
+    assert.deepEqual(await readdir(join(uploadDirectory, "ai-artworks", String(userId))), []);
+
+    const { rows: [seq] } = await db.query("SELECT last_value + 1 AS next FROM user_ai_artworks_ai_artwork_id_seq");
+    const collision = join(uploadDirectory, "ai-artworks", String(userId), seq.next + ".png");
+    await writeFile(collision, "existing bytes");
+    await request(path, { method: "POST", status: 500 });
+    assert.equal(await readFile(collision, "utf8"), "existing bytes");
+    assert.deepEqual(await readFile(temp), imageBytes);
+    const { artwork } = await request(path, { method: "POST", status: 201 });
+    assert.deepEqual(await readFile(join(uploadDirectory, artwork.imageKey)), imageBytes);
+    const { rows: [legacy] } = await db.query(
+      "INSERT INTO user_ai_artworks(user_id, title, image_key) VALUES ($1, 'legacy share', $2) RETURNING ai_artwork_id",
+      [userId, artwork.imageKey],
+    );
+    await request("/api/ai/artworks/" + artwork.drawingId, { method: "DELETE" });
+    assert.deepEqual(await readFile(join(uploadDirectory, artwork.imageKey)), imageBytes);
+    await request("/api/ai/artworks/" + (AI_ARTWORK_BASE + Number(legacy.ai_artwork_id)), { method: "DELETE" });
+    assert.deepEqual(await readFile(join(uploadDirectory, artwork.imageKey)), imageBytes);
+  });
+});
+
+async function migrationFixture(t) {
+  const adminUrl = localAdminUrl();
+  const name = "doro_audit_" + randomUUID().replaceAll("-", "");
+  const url = new URL(adminUrl);
+  url.pathname = "/" + name;
+  const uploadDirectory = await mkdtemp(join(tmpdir(), "doro-migration-test-"));
+  const admin = new pg.Client({ connectionString: adminUrl.href });
+  const db = new pg.Client({ connectionString: url.href });
+  await admin.connect();
+  t.after(async () => {
+    try {
+      await db.end();
+      await admin.query("DROP DATABASE IF EXISTS " + name);
+    } finally {
+      await admin.end();
+      await rm(uploadDirectory, { recursive: true, force: true });
+    }
+  });
+  const migrate = (...args) => run(process.execPath, ["scripts/db-migrate.js", ...args], {
+    cwd: root, env: { ...process.env, DATABASE_URL: url.href, UPLOAD_DIR: uploadDirectory }, timeout: 20_000,
+  });
+  const create = async () => {
+    await admin.query("CREATE DATABASE " + name);
+    await db.connect();
+  };
+  return { db, migrate, create, uploadDirectory };
+}
+
+test("concurrent fresh runners converge and rerun preserves history", { timeout: 65_000 }, async (t) => {
+  const { db, migrate } = await migrationFixture(t);
+  const results = await Promise.all([migrate(), migrate()]);
+  assert.equal(results.filter(({ stdout }) => stdout.includes("실행함")).length, 1);
+  assert.equal(results.filter(({ stdout }) => stdout.includes("새로 실행할 마이그레이션이 없어요")).length, 1);
+  await db.connect();
+  const history = async () => (await db.query("SELECT * FROM schema_migrations ORDER BY filename")).rows;
+  const before = await history();
+  const files = (await readdir(join(root, "database/migrations"))).filter((name) => name.endsWith(".sql")).sort();
+  assert.deepEqual(before.map((row) => row.filename), files);
+  assert.equal((await db.query("SELECT 1 FROM creature_profiles WHERE category = 'dinosaur'")).rowCount, 10);
+  const { rows: [allocated] } = await db.query("SELECT nextval('drawings_drawing_id_seq') AS id");
+  await migrate();
+  assert.deepEqual(await history(), before);
+  const { rows: [next] } = await db.query("SELECT nextval('drawings_drawing_id_seq') AS id");
+  assert.ok(BigInt(next.id) > BigInt(allocated.id));
+});
+
+test("025 grade deployment upgrades with files intact and an atomic rollback on failed history writes", { timeout: 65_000 }, async (t) => {
+  const { db, migrate, create, uploadDirectory } = await migrationFixture(t);
+  await create();
+  await applyBaseline(db);
+  for (const filename of gradeMigrations) {
+    await db.query(await read("database/migrations/" + filename));
+    await db.query("INSERT INTO schema_migrations(filename) VALUES ($1)", [filename]);
+  }
+  await db.query(`
+    INSERT INTO users(nickname, grade) VALUES ('preserve', 9);
+    INSERT INTO play_records(user_id, drawing_id, similarity_score, duration_ms) VALUES (1, 1, 80, 0);
+    INSERT INTO user_artworks(record_id, image_key) VALUES (1, 'artworks/1/1.png');
+    CREATE FUNCTION fail_history_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE check_violation USING MESSAGE = 'fixture history rejection'; END $$;
+    CREATE TRIGGER fail_history_audit BEFORE INSERT ON schema_migrations FOR EACH ROW
+      WHEN (NEW.filename = '027_artwork_integrity.sql') EXECUTE FUNCTION fail_history_audit()`);
+  const key = join(uploadDirectory, "artworks", "1", "1.png");
+  await mkdir(join(uploadDirectory, "artworks", "1"), { recursive: true });
+  await writeFile(key, imageBytes);
+  await assert.rejects(migrate(), /fixture history rejection/);
+  assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename = '027_artwork_integrity.sql'")).rowCount, 0);
+  assert.equal((await db.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'user_ai_artworks' AND column_name = 'source_image_id'")).rowCount, 0);
+  const { rows: [legacy] } = await db.query(`
+    INSERT INTO user_ai_artworks(user_id, title, image_key) VALUES (1, 'legacy', 'ai-artworks/1/1.png')
+    RETURNING ai_artwork_id, title, image_key`);
+  const legacyFile = join(uploadDirectory, legacy.image_key);
+  await mkdir(join(uploadDirectory, "ai-artworks", "1"), { recursive: true });
+  await writeFile(legacyFile, imageBytes);
+  await db.query("DROP TRIGGER fail_history_audit ON schema_migrations; DROP FUNCTION fail_history_audit()");
+  await db.query("BEGIN; LOCK TABLE drawings IN ACCESS SHARE MODE");
+  try {
+    await assert.rejects(migrate(), /55P03/);
+  } finally {
+    await db.query("ROLLBACK");
+  }
+  await migrate();
+  assert.deepEqual((await db.query("SELECT ai_artwork_id, title, image_key, source_image_id FROM user_ai_artworks")).rows,
+    [{ ...legacy, source_image_id: null }]);
+  assert.deepEqual(await readFile(legacyFile), imageBytes);
+  assert.deepEqual(await readFile(key), imageBytes);
+  const { rows: [rank] } = await db.query("SELECT grade, record_id, image_key FROM v_grade_leaderboard WHERE user_id = 1");
+  assert.deepEqual(rank, { grade: 9, record_id: "1", image_key: "artworks/1/1.png" });
+
+  const insert = (owner, key, id, source = null) => db.query(
+    "INSERT INTO user_ai_artworks(ai_artwork_id, user_id, title, image_key, source_image_id) VALUES($1, $2, 'test', $3, $4)",
+    [id, owner, key, source],
+  );
+  await assert.rejects(insert(9999, "x", 2), { code: "23503" });
+  await assert.rejects(insert(1, null, 2), { code: "23502" });
+  for (const value of ["", " \t\n"]) {
+    await assert.rejects(insert(1, value, 2), { constraint: "chk_ai_artworks_image_nonblank" });
+  }
+  const source = randomUUID();
+  await assert.rejects(insert(1, "wrong.png", 2, source), { constraint: "chk_ai_artworks_new_image_key" });
+  await insert(1, "ai-artworks/1/2.png", 2, source);
+  await assert.rejects(insert(1, "ai-artworks/1/3.png", 3, source), { constraint: "uq_ai_artworks_user_source" });
+  await insert(1, legacy.image_key, 3);
+  await insert(1, "x", Number.MAX_SAFE_INTEGER - AI_ARTWORK_BASE);
+  await assert.rejects(insert(1, "x", Number.MAX_SAFE_INTEGER - AI_ARTWORK_BASE + 1), { constraint: "chk_ai_artworks_myroom_id_range" });
+  await assert.rejects(db.query(`INSERT INTO drawings(drawing_id,chapter_id,title,reference_image_key,drawing_order)
+    OVERRIDING SYSTEM VALUE VALUES (1000000000,1,'reserved','fixture.png',9000)`),
+    { constraint: "chk_drawings_myroom_id_range" });
+  await db.query("INSERT INTO users(nickname) VALUES ('cascade_fixture')");
+  await insert(2, "x", 4);
+  await db.query("DELETE FROM users WHERE nickname = 'cascade_fixture'");
+  assert.equal((await db.query("SELECT 1 FROM user_ai_artworks WHERE ai_artwork_id = 4")).rowCount, 0);
+  await assert.rejects(db.query("DELETE FROM users WHERE nickname = 'preserve'"), { constraint: "play_records_user_id_fkey" });
+});
+
+test("legacy committed grade DDL is adopted only when the catalog matches", { timeout: 65_000 }, async (t) => {
+  const { db, migrate, create } = await migrationFixture(t);
+  await create();
+  await applyBaseline(db);
+  for (const filename of gradeMigrations) await db.query(await read("database/migrations/" + filename));
+  await db.query("ALTER TABLE users ALTER COLUMN grade SET DEFAULT 1");
+  await assert.rejects(migrate(), /users.grade/);
+  assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename = $1", [gradeMigrations[0]])).rowCount, 0);
+  await db.query("ALTER TABLE users ALTER COLUMN grade DROP DEFAULT");
+  const { stdout } = await migrate();
+  for (const filename of gradeMigrations) assert.ok(stdout.includes("이력 복구 " + filename));
+});
+
+test("010 preserves bytes and 012 halts before deleting legacy drafts", { timeout: 65_000 }, async (t) => {
+  const { db, migrate, create, uploadDirectory } = await migrationFixture(t);
+  await create();
+  await applyBaseline(db, 9);
+  await db.query(`
+    INSERT INTO users(nickname) VALUES ('legacy_file');
+    INSERT INTO chapters(title, chapter_order) VALUES ('숲속의 만남', 1);
+    INSERT INTO drawings(chapter_id,title,reference_image_key,drawing_order)
+      VALUES (1, '숲속의 노래', 'story/forest-guide.webp', 1);
+    INSERT INTO play_records(user_id,drawing_id,similarity_score,duration_ms) VALUES(1,1,80,0);
+    INSERT INTO drawing_drafts(user_id,draft_key,strokes) VALUES(1,'story:creature-ferriswheel','[]')`);
+  await db.query("INSERT INTO user_artworks(record_id,image_data,content_type) VALUES(1,$1,'image/png')", [imageBytes]);
+  await assert.rejects(migrate(), /012_playground.sql/);
+  assert.equal((await db.query("SELECT 1 FROM drawing_drafts")).rowCount, 1);
+  assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename = '012_playground.sql'")).rowCount, 0);
+  assert.deepEqual(await readFile(join(uploadDirectory, "artworks", "1", "1.png")), imageBytes);
+  await db.query("DELETE FROM drawing_drafts WHERE user_id = 1");
+  await migrate();
+  assert.deepEqual((await db.query("SELECT record_id,image_key FROM user_artworks")).rows,
+    [{ record_id: "1", image_key: "artworks/1/1.png" }]);
+});
+
+test("both 025 histories are preserved when upgrading a fully applied 025 database", { timeout: 65_000 }, async (t) => {
+  const { db, migrate, create } = await migrationFixture(t);
+  await create();
+  await applyBaseline(db);
+  for (const filename of pendingFrom023.slice(0, 4)) {
+    await db.query(await read("database/migrations/" + filename));
+    await db.query("INSERT INTO schema_migrations(filename) VALUES ($1)", [filename]);
+  }
+  const history = async () => (await db.query("SELECT * FROM schema_migrations ORDER BY filename")).rows;
+  const before = await history();
+  const { stdout } = await migrate();
+  assert.deepEqual(stdout.match(/\b\d{3}_[a-z_]+\.sql/g), pendingFrom023.slice(4));
+  assert.deepEqual((await history()).slice(0, -2), before);
+});
+
+test("optional demo seed remains usable on a fresh database", { timeout: 65_000 }, async (t) => {
+  const { db, migrate } = await migrationFixture(t);
+  await migrate("--seed");
+  await db.connect();
+  const count = async (table) => (await db.query("SELECT 1 FROM " + table)).rowCount;
+  assert.equal(await count("users"), 3);
+  assert.equal(await count("play_records"), 4);
+  assert.equal(await count("drawings"), 26);
+  await migrate("--seed");
+  assert.equal(await count("play_records"), 4);
 });

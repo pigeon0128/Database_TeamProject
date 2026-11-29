@@ -1,13 +1,13 @@
 // 기프트샵 화면(pages/ShopPage.tsx)의 그림들. (중앙선 위 배경은 ShopWall.tsx)
 //   CounterBackdrop: 중앙선 아래 카운터. 나뭇결과 이음 홈이 있는 나무 수납장 앞면.
 //   BrushBox: 중앙선 아래의 브러쉬 상자. 붓들이 가운데를 중심으로 부채꼴로 퍼져 놓이고, 붓 머리는 아래를 향한다.
-//     붓 머리는 그리기에서 쓰는 무늬 그대로(lib/drawing/brushPatterns.ts) 채운다. 무늬 크기·기울기도 그리기 화면에서 보이는 것과 같게 맞춘다.
+//     붓 머리는 그리기에서 쓰는 무늬 그대로(lib/drawing/brushPatterns.ts) 작게 줄여 채워, 무늬 여러 개가 보여 어떤 붓인지 알아보기 쉽다.
 //     상자 하나에 10개씩 담는다 (ShopPage).
 //     붓 아래 이름표는 두지 않고, 붓에 마우스를 올리거나 키보드로 가면 붓 옆에 이름·가격이 뜬다.
 //     상자를 넘기면 원래 붓과 새 붓이 한 줄로 이어 붙은 채 한쪽으로 함께 밀려간다 (다음: 왼쪽으로, 이전: 오른쪽으로).
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { SpecialBrush } from "../../lib/api";
-import { DRAW_PATTERN, TEXTURE_SIZE, drawScreenScale, isTextureBrush, patternTileUrl, textureUrl } from "../../lib/drawing/brushPatterns";
+import { DRAW_PATTERN_ROTATE, TEXTURE_SIZE, isTextureBrush, patternTileUrl, textureUrl } from "../../lib/drawing/brushPatterns";
 
 const LINE = "#2B1A1A";
 const WOOD_DARK = "#4A2615";
@@ -75,37 +75,38 @@ const HEAD_CENTER = 245;
 /** 무늬 브러쉬에 섞이는 붓 색 (상점 이젤 체험 캔버스와 같은 색) */
 const SHOP_PAINT = "#e9474e";
 
-/**
- * 붓 머리를 채우는 무늬: 그리기 화면에서 칠할 때와 화면에서 같은 크기·같은 기울기로 보이게 깐다.
- * unit: 그림판 픽셀 하나가 이 상자 그림의 몇 단위인지. angle: 이 붓이 기운 각도 (무늬는 화면 기준으로 바로 세운다)
- */
-function HeadPattern({ id, slug, unit, angle }: { id: string; slug: string; unit: number; angle: number }) {
+/** 붓 머리에 그림 브러쉬 그림(1600×1000)을 줄여 까는 배율: 바나나·체리 같은 무늬가 머리 안에 여러 개 보이는 크기 */
+const HEAD_TEXTURE_SCALE = 0.18;
+/** 붓 머리에 무늬 브러쉬 한 칸(무늬 4개쯤)을 까는 크기 (상자 그림 단위) */
+const HEAD_TILE = 40;
+
+/** 붓 머리를 채우는 무늬: 작게 줄여 깔아 어떤 무늬인지 한눈에 보이게 한다. angle: 이 붓이 기운 각도 (무늬는 화면 기준으로 바로 세운다) */
+function HeadPattern({ id, slug, angle }: { id: string; slug: string; angle: number }) {
   if (isTextureBrush(slug)) {
-    // 그림 브러쉬: 그림판에 그림을 1:1 로 깐다. 그림 가운데가 붓 머리 가운데에 오게 한다
-    const w = TEXTURE_SIZE.w * unit;
-    const h = TEXTURE_SIZE.h * unit;
+    // 그림 브러쉬: 그림을 줄여 깔고, 그림 가운데가 붓 머리 가운데에 오게 한다
+    const w = TEXTURE_SIZE.w * HEAD_TEXTURE_SCALE;
+    const h = TEXTURE_SIZE.h * HEAD_TEXTURE_SCALE;
     return (
       <pattern id={id} patternUnits="userSpaceOnUse" x={-w / 2} y={HEAD_CENTER - h / 2} width={w} height={h} patternTransform={`rotate(${-angle} 0 ${HEAD_CENTER})`}>
         <image href={textureUrl(slug)} width={w} height={h} preserveAspectRatio="none" />
       </pattern>
     );
   }
-  // 무늬 브러쉬: 한 칸 그림을 그림판처럼 키우고 비스듬히 깐다
+  // 무늬 브러쉬: 한 칸 그림을 그림판처럼 비스듬히 깐다
   const tile = patternTileUrl(slug, SHOP_PAINT);
-  const size = tile.size * DRAW_PATTERN.scale * unit;
+  const size = HEAD_TILE;
   return (
-    <pattern id={id} patternUnits="userSpaceOnUse" width={size} height={size} patternTransform={`rotate(${DRAW_PATTERN.rotate - angle})`}>
+    <pattern id={id} patternUnits="userSpaceOnUse" width={size} height={size} patternTransform={`rotate(${DRAW_PATTERN_ROTATE - angle})`}>
       <image href={tile.url} width={size} height={size} preserveAspectRatio="none" />
     </pattern>
   );
 }
 
-function Brush({ brush, selected, onPick, onHover, unit, angle }: {
+function Brush({ brush, selected, onPick, onHover, angle }: {
   brush: SpecialBrush;
   selected: boolean;
   onPick: () => void;
   onHover: (on: boolean) => void;
-  unit: number;
   angle: number;
 }) {
   const patternId = `brush-pattern-${brush.slug}`;
@@ -133,7 +134,7 @@ function Brush({ brush, selected, onPick, onHover, unit, angle }: {
         <clipPath id={clipId}>
           <path d={HEAD_PATH} />
         </clipPath>
-        <HeadPattern id={patternId} slug={brush.slug} unit={unit} angle={angle} />
+        <HeadPattern id={patternId} slug={brush.slug} angle={angle} />
       </defs>
       {/* 손잡이: 끝은 가늘고 쇠붙이 쪽이 굵다 */}
       <path d="M-7 10Q0-4 7 10L15 172H-15Z" fill="#F5A04B" stroke={LINE} strokeWidth="5" strokeLinejoin="round" />
@@ -299,24 +300,6 @@ export function BrushBox({ brushes, slots, selected, onPick, prev, next, turnKey
     return () => clearTimeout(t);
   }, [leaving]);
 
-  // 이 상자 그림의 한 단위가 화면에서 몇 CSS 픽셀인지 재서, 붓 머리 무늬를 그리기 화면과 같은 크기로 깐다
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [pxPerUnit, setPxPerUnit] = useState(1);
-  useLayoutEffect(() => {
-    const svg = svgRef.current!;
-    const measure = () => {
-      const { width, height } = svg.getBoundingClientRect();
-      // viewBox 1180×381 을 비율 그대로 칸 안에 넣는다 (meet)
-      const scale = Math.min(width / 1180, height / 381);
-      if (scale > 0) setPxPerUnit(scale);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, []);
-  const unit = drawScreenScale() / pxPerUnit;
-
   const shown = placeBrushes(brushes, slots);
   const gone = leaving ? placeBrushes(leaving.brushes, slots) : [];
   const n = shown.length;
@@ -331,7 +314,7 @@ export function BrushBox({ brushes, slots, selected, onPick, prev, next, turnKey
   return (
     // 양옆에 이전·다음 버튼 자리(90)를 늘 비워 두어, 상자를 넘겨도 상자 크기와 자리가 그대로다.
     // 위쪽은 상자 테두리 바깥선(y=23)에서 잘라, 칸 맨 위에 두면 상자가 카운터 윗모서리에 딱 붙는다 (칸이 남아도 위에 붙인다)
-    <svg ref={svgRef} viewBox="-90 23 1180 381" preserveAspectRatio="xMidYMin meet" className={className} role="group" aria-label="특수 브러쉬 상자">
+    <svg viewBox="-90 23 1180 381" preserveAspectRatio="xMidYMin meet" className={className} role="group" aria-label="특수 브러쉬 상자">
       <defs>
         {/* 넘길 때 붓이 상자 옆벽 안쪽에서만 보이게 자른다 (위쪽은 손잡이가 올라와도 잘리지 않게 넉넉히) */}
         <clipPath id="brush-box-inside">
@@ -356,7 +339,7 @@ export function BrushBox({ brushes, slots, selected, onPick, prev, next, turnKey
               <g key={`${leaving.key}-${b.slug}`} transform={`translate(${-leaving.dir * trainGap} 0)`} className="pointer-events-none">
                 <g className="brush-sway" style={sway}>
                   <g transform={`translate(${ox} ${oy}) rotate(${angle})`}>
-                    <Brush brush={b} selected={false} onPick={() => {}} onHover={() => {}} unit={unit} angle={angle} />
+                    <Brush brush={b} selected={false} onPick={() => {}} onHover={() => {}} angle={angle} />
                   </g>
                 </g>
               </g>
@@ -364,7 +347,7 @@ export function BrushBox({ brushes, slots, selected, onPick, prev, next, turnKey
           {shown.map(({ b, ox, oy, angle }) => (
             <g key={`${turnKey}-${b.slug}`} className={enterDir ? "brush-sway" : undefined} style={enterDir ? sway : undefined}>
               <g transform={`translate(${ox} ${oy}) rotate(${angle})`}>
-                <Brush brush={b} selected={selected === b.slug} onPick={() => onPick(b)} onHover={(on) => setHover((h) => (on ? b.slug : h === b.slug ? null : h))} unit={unit} angle={angle} />
+                <Brush brush={b} selected={selected === b.slug} onPick={() => onPick(b)} onHover={(on) => setHover((h) => (on ? b.slug : h === b.slug ? null : h))} angle={angle} />
               </g>
             </g>
           ))}

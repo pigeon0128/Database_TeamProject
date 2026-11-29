@@ -625,12 +625,12 @@ function patternTile(slug: string, color: string) {
   return tile;
 }
 
-// ── 그리기 화면 밖(상점 붓 그림)에서 무늬를 그림판과 같은 크기로 보여 주기 ──
+// ── 그리기 화면 밖(상점 붓 그림)에서 무늬를 보여 주기 ──
 
 /** 그림 브러쉬 그림의 원래 크기 (그림판 픽셀). 그림판에 1:1 로 깐다 (textureBrushes.ts) */
 export const TEXTURE_SIZE = { w: 1600, h: 1000 } as const;
-/** 무늬 브러쉬를 그림판에 깔 때의 배율·기울기 (patternFor 의 기본값과 같다) */
-export const DRAW_PATTERN = { scale: PATTERN_SCALE, rotate: PATTERN_ROTATE } as const;
+/** 무늬 브러쉬를 그림판에 깔 때의 기울기 (patternFor 와 같다) */
+export const DRAW_PATTERN_ROTATE = PATTERN_ROTATE;
 
 const tileUrls = new Map<string, { url: string; size: number }>();
 /** 무늬 브러쉬 한 칸 그림 (data URL)과 그 한 칸의 크기 (그림판 픽셀, 배율 적용 전) */
@@ -643,22 +643,6 @@ export function patternTileUrl(slug: string, color: string) {
     tileUrls.set(key, tile);
   }
   return tile;
-}
-
-/** 그림판 픽셀 하나가 화면에서 몇 CSS 픽셀로 보이는지 (그리기 화면에서 마지막으로 잰 값, localStorage) */
-const DRAW_SCREEN_KEY = "dorobus.drawScreenScale";
-/** 아직 그리기 화면을 연 적이 없을 때: 가로 1500쯤 되는 그림판이 900px 쯤으로 보이는 보통 화면 */
-const DEFAULT_DRAW_SCREEN = 0.6;
-
-/** 그리기 화면이 그림판을 화면에 얼마만큼 줄여 보여 주는지 기억한다 (확대하지 않은 상태 기준) */
-export function rememberDrawScreenScale(scale: number) {
-  if (Number.isFinite(scale) && scale > 0) localStorage.setItem(DRAW_SCREEN_KEY, scale.toFixed(4));
-}
-
-/** 그림판 픽셀 하나가 화면에서 몇 CSS 픽셀인지 (상점 붓 그림의 무늬를 그림판과 같은 크기로 보이게 할 때 쓴다) */
-export function drawScreenScale() {
-  const v = Number(localStorage.getItem(DRAW_SCREEN_KEY));
-  return Number.isFinite(v) && v > 0 ? v : DEFAULT_DRAW_SCREEN;
 }
 
 /** ctx 에서 붓 색으로 쓸 무늬. 캔버스 원점에 고정되어 획을 여러 번 나눠 그려도 무늬가 이어진다.

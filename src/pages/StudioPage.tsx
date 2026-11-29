@@ -1,4 +1,4 @@
-// 메인 화면 (#/, 예전 주소 #/studio). AI 화실: 그리기 모드(캐릭터·스토리·도감·3D 색칠)를 고르고,
+// 메인 화면 (#/, 예전 주소 #/studio). Doro-Si 화실: 그리기 모드(캐릭터·스토리·도감·3D 색칠)를 고르고,
 // "내 그림 요약"·레벨·셀·모드별 완성 기록은 /api/summary 의 실제 기록으로 채운다.
 // 위쪽 메뉴와 아래 "더 둘러보기" 카드로 리더보드·마이룸·기프트샵·설정에 간다. 다른 화면의 DOROBUS 로고와 "메인으로"는 모두 여기로 돌아온다.
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -111,7 +111,7 @@ function UserMenu({ loginId, onLogout, summary }: { loginId: string; onLogout: (
             <span className="grid size-10 place-items-center rounded-full bg-blue-50 text-xl" aria-hidden="true">🐇</span>
             <div className="min-w-0">
               <p className="truncate font-black text-slate-900">{loginId}</p>
-              <p className="text-xs font-semibold text-slate-400">AI 화실 회원</p>
+              <p className="text-xs font-semibold text-slate-400">Doro-Si 화실 회원</p>
             </div>
           </div>
           <dl className="space-y-2 px-4 py-3">
@@ -133,10 +133,10 @@ function StudioHeader({ summary }: { summary: UserSummary | null }) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex min-h-[86px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
-        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="DOROBUS AI 화실" className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-3 text-xl font-black tracking-[-0.04em] text-[#64a5ff]">
-          <span className="text-2xl" aria-hidden="true">💨</span><span>DOROBUS</span><span className="hidden text-sm font-black text-slate-500 sm:inline">AI 화실</span>
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="DOROBUS Doro-Si 화실" className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-3 text-xl font-black tracking-[-0.04em] text-[#64a5ff]">
+          <span className="text-2xl" aria-hidden="true">💨</span><span>DOROBUS</span><span className="hidden text-sm font-black text-slate-500 sm:inline">Doro-Si 화실</span>
         </button>
-        <nav className="absolute bottom-0 left-1/2 hidden -translate-x-1/2 gap-8 lg:flex" aria-label="AI 화실 메뉴">
+        <nav className="absolute bottom-0 left-1/2 hidden -translate-x-1/2 gap-8 lg:flex" aria-label="Doro-Si 화실 메뉴">
           <button type="button" className="border-b-4 border-blue-500 px-1 pb-6 pt-7 font-black text-blue-500">연습</button>
           <button type="button" onClick={() => navigate("/character")} className="border-b-4 border-transparent px-1 pb-6 pt-7 font-black text-slate-600 hover:text-blue-500">자유 그리기</button>
           <button type="button" onClick={() => navigate("/leaderboard")} className="border-b-4 border-transparent px-1 pb-6 pt-7 font-black text-slate-600 hover:text-blue-500">랭킹</button>

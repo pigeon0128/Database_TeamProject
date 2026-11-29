@@ -1,4 +1,4 @@
-// 하위 화면 왼쪽 위의 "🏠 DOROBUS" 버튼. 누르면 메인(AI 화실, #/)으로 돌아간다.
+// 하위 화면 왼쪽 위의 "🏠 DOROBUS" 버튼. 누르면 메인(Doro-Si 화실, #/)으로 돌아간다.
 import { navigate } from "../router";
 
 type Props = {

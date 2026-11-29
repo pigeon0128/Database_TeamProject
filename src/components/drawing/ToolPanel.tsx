@@ -255,6 +255,8 @@ function SpecialBrushes({ tools }: { tools: DrawingTools }) {
     });
   };
   const current = specials.brushes?.find((b) => b.slug === special);
+  // 산 붓을 맨 위에, 안 산 붓을 그 아래에 모은다 (각 묶음 안에서는 원래 종류 순서 그대로)
+  const sorted = specials.brushes ? [...specials.brushes.filter((b) => b.owned), ...specials.brushes.filter((b) => !b.owned)] : [];
   const recent = tools.recentSpecials.flatMap((slug) => specials.brushes?.find((b) => b.slug === slug && b.owned) ?? []);
 
   return (
@@ -317,13 +319,20 @@ function SpecialBrushes({ tools }: { tools: DrawingTools }) {
       {/* 붓은 패널 오른쪽 모서리에서 시작해 머리가 왼쪽을 본다. 고른 붓은 왼쪽으로 쏙 나오고, 나머지는 오른쪽 모서리 밖으로 조금 들어가 있다.
           안 산 붓을 누르면 상점으로 가서 그 붓을 보여 준다 */}
       <div id="special-brush-list" className={`-mr-4 flex-col overflow-x-hidden ${open ? "flex" : "hidden"}`}>
-        {specials.brushes?.map((b, i, list) => {
+        {sorted.map((b, i, list) => {
           const active = special === b.slug;
-          // 목록은 종류(무늬·반짝이·사이버틱·삼색반짝이) 순서라, 종류가 바뀌는 자리에 이름을 붙인다
-          const heading = list[i - 1]?.category !== b.category ? BRUSH_CATEGORIES.find((c) => c.id === b.category)?.label : null;
+          // 산 붓·안 산 붓 묶음이 바뀌는 자리에 큰 제목을, 그 안에서 종류(무늬·반짝이·사이버틱·삼색반짝이)가 바뀌는 자리에 작은 제목을 붙인다
+          const prev = list[i - 1];
+          const newOwnership = !prev || prev.owned !== b.owned;
+          const kind = newOwnership || prev.category !== b.category ? BRUSH_CATEGORIES.find((c) => c.id === b.category)?.label : null;
           return (
             <Fragment key={b.slug}>
-            {heading && <p className="mb-0.5 mt-2 pr-4 text-[11px] font-black text-sky-deep first:mt-0">{heading}</p>}
+            {newOwnership && (
+              <p className={`mr-4 border-b border-sky-deep/20 pb-1 text-xs font-black text-ink ${i === 0 ? "" : "mt-4"}`}>
+                {b.owned ? "✅ 구매한 브러쉬" : "🔒 구매하지 않은 브러쉬"}
+              </p>
+            )}
+            {kind && <p className="mb-0.5 mt-2 pr-4 text-[11px] font-black text-sky-deep">{kind}</p>}
             <button
               type="button"
               onClick={() => (b.owned ? pickSpecial(b.slug) : goToShop(b.slug))}

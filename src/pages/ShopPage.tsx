@@ -4,7 +4,7 @@
 //   특수 브러쉬를 누르면 오른쪽 메뉴가 종류 4개(무늬 / 반짝이 / 사이버틱 / 삼색반짝이)로 바뀐다.
 //   종류를 고르면 아래 칸이 왼쪽으로 밀려 나가고, 그 종류의 붓이 담긴 큰 브러쉬 상자가 오른쪽에서 들어온다.
 //   상자 안에는 머리가 위를 향한 붓이 한 화면에 8개 서 있다 (ShopArt.tsx BrushCase·BrushCarousel).
-//   마우스 휠(또는 ← → 키)을 굴리면 붓이 좌우로 돌고, 어느 쪽으로든 끝없이 한 바퀴씩 계속 돈다.
+//   마우스 휠(또는 ← → 키)을 굴리면 붓이 좌우로 움직이고, 첫 붓과 마지막 붓에서 멈춘다.
 //   붓에 마우스를 올리면 붓 아래에 이름·종류·가격 카드가 뜬다. 상자 앞판 왼쪽 "종류 고르기"로 종류 목록에 돌아간다.
 //   붓을 누르면 말풍선이 가격을 알려 주고 거기서 산다 (lib/specialBrushes.ts → POST /api/brushes/<slug>/purchase).
 //   말풍선의 "체험해보기"를 누르면 말풍선이 캐릭터 왼쪽으로 옮겨 가고, 이젤 캔버스가 오른쪽에서 말풍선 자리로 들어와 그 붓으로 그려 볼 수 있다.
@@ -306,7 +306,7 @@ export default function ShopPage() {
     pickedWanted.current = true;
     const b = brushes.find((x) => x.slug === wanted);
     if (b) {
-      // 그 붓이 든 종류를 꺼내고, 그 붓이 진열대 가운데쯤 오게 돌려 둔다
+      // 그 붓이 든 종류를 꺼내고, 그 붓이 진열대 가운데쯤 오게 옮겨 둔다 (끝 쪽 붓이면 끝에 맞춘다)
       const index = brushes.filter((x) => x.category === b.category).findIndex((x) => x.slug === b.slug);
       setCategory(b.category);
       setStart(index - Math.floor((CAROUSEL_SLOTS - 1) / 2));

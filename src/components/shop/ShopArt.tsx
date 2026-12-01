@@ -1,9 +1,9 @@
 // 기프트샵 화면(pages/ShopPage.tsx)의 그림들. (중앙선 위 배경은 ShopWall.tsx)
 //   CounterBackdrop: 중앙선 아래 카운터. 나뭇결과 이음 홈이 있는 나무 수납장 앞면.
 //   BrushCase: 붓을 담는 큰 브러쉬 상자 (나무 틀 + 붓통처럼 세로 나무판을 이은 안쪽 + 손잡이를 가리는 앞판).
-//   BrushCarousel: 상자 안 붓 회전 진열대. 머리가 위를 향한 붓이 한 화면에 8개 서 있고, 손잡이는 나무 막대로 앞판 뒤까지 내려간다.
+//   BrushCarousel: 상자 안 붓 진열대. 머리가 위를 향한 붓이 한 화면에 8개 서 있고, 손잡이는 나무 막대로 앞판 뒤까지 내려간다.
 //     붓 머리는 그리기에서 쓰는 무늬 그대로(lib/drawing/brushPatterns.ts), 체험해보기 캔버스(EaselCanvas.tsx)에 칠해지는 것과 같은 크기로 채운다.
-//     휠을 굴리면 붓이 좌우로 돌며, 어느 쪽으로든 끝없이 한 바퀴씩 계속 돈다. 붓에 마우스를 올리면 정보 카드가 뜬다.
+//     휠을 굴리면 붓이 좌우로 움직이고, 첫 붓과 마지막 붓에서 멈춘다. 붓에 마우스를 올리면 정보 카드가 뜬다.
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { SpecialBrush } from "../../lib/api";
@@ -70,7 +70,7 @@ export function CounterBackdrop({ className }: { className?: string }) {
   );
 }
 
-// ── 붓 회전 진열대 ──
+// ── 붓 진열대 ──
 
 /** 한 화면에 동시에 보이는 붓 수 */
 export const CAROUSEL_SLOTS = 8;
@@ -299,17 +299,17 @@ function BrushInfo({ brush, kind, layer, at }: { brush: SpecialBrush; kind: stri
   );
 }
 
-/** 트랙패드처럼 조금씩 오는 휠은 이만큼(px) 모이면 붓이 한 칸 돈다 (마우스 휠 한 칸은 보통 100px 이라 바로 한 칸) */
+/** 트랙패드처럼 조금씩 오는 휠은 이만큼(px) 모이면 붓이 한 칸 움직인다 (마우스 휠 한 칸은 보통 100px 이라 바로 한 칸) */
 const WHEEL_STEP = 80;
 /** 돌 때 목표 자리로 다가가는 비율 (프레임마다) */
 const EASE = 0.16;
 
 /**
- * 붓 회전 진열대: 붓을 고리처럼 이어 두고, 한 화면에는 CAROUSEL_SLOTS 개만 보인다.
- * 마우스 휠(또는 ← → 키)로 돌리면 어느 쪽으로든 끝없이 한 바퀴씩 계속 돈다.
+ * 붓 진열대: 붓을 한 줄로 세워 두고, 한 화면에는 CAROUSEL_SLOTS 개만 보인다.
+ * 마우스 휠(또는 ← → 키)로 좌우로 움직이고, 첫 붓이 왼쪽 끝에 오거나 마지막 붓이 오른쪽 끝에 오면 더 가지 않는다.
  * 가운데 붓이 가장 크고 양끝으로 갈수록 살짝 작아지고 내려가, 둥근 진열대가 도는 느낌을 준다.
  * 휠은 화면 어디서 굴려도 받는다 (data-wheel-free 가 붙은 곳은 빼고).
- * start: 처음에 왼쪽 첫 칸에 올 붓 번호.
+ * start: 처음에 왼쪽 첫 칸에 올 붓 번호 (움직일 수 있는 범위 안으로 맞춘다).
  */
 export function BrushCarousel({ brushes, selected, onPick, kind, start = 0, active = true, className }: {
   brushes: SpecialBrush[];
@@ -323,9 +323,12 @@ export function BrushCarousel({ brushes, selected, onPick, kind, start = 0, acti
 }) {
   const n = brushes.length;
   const visible = Math.min(CAROUSEL_SLOTS, n);
-  const [pos, setPos] = useState(start);
-  const posRef = useRef(start);
-  const target = useRef(start);
+  // 왼쪽 첫 칸에 올 수 있는 가장 뒤 붓 번호: 여기까지 오면 마지막 붓이 오른쪽 끝 칸에 선다
+  const maxPos = Math.max(0, n - visible);
+  const first = Math.max(0, Math.min(maxPos, start));
+  const [pos, setPos] = useState(first);
+  const posRef = useRef(first);
+  const target = useRef(first);
   const raf = useRef(0);
   const [hover, setHover] = useState<number | null>(null);
   // 카드는 상자 맨 위 층(CardLayer)에 그린다. hoverAt: 카드가 처음 뜰 자리 (마우스가 들어온 곳)
@@ -352,7 +355,10 @@ export function BrushCarousel({ brushes, selected, onPick, kind, start = 0, acti
   }, [n]);
 
   const turn = useCallback((by: number) => {
-    target.current += by;
+    const next = Math.max(0, Math.min(maxPos, target.current + by));
+    // 끝에 닿았으면 더 움직이지 않는다
+    if (next === target.current) return;
+    target.current = next;
     cancelAnimationFrame(raf.current);
     const step = () => {
       const d = target.current - posRef.current;
@@ -361,12 +367,12 @@ export function BrushCarousel({ brushes, selected, onPick, kind, start = 0, acti
       if (posRef.current !== target.current) raf.current = requestAnimationFrame(step);
     };
     raf.current = requestAnimationFrame(step);
-  }, []);
+  }, [maxPos]);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
   useEffect(() => {
-    if (n < 2 || !active) return;
-    // 휠 한 칸(이벤트 하나)에 붓은 많아야 한 칸만 돈다.
+    if (maxPos === 0 || !active) return;
+    // 휠 한 칸(이벤트 하나)에 붓은 많아야 한 칸만 움직인다.
     // 남은 양을 다음 칸으로 넘기지 않는다: 넘기면 한 칸이 100px(화면 배율에 따라 125·150px)일 때
     // 남은 20px 이 쌓여 몇 칸마다 한 번씩 두 칸이 돌아 버린다.
     // 트랙패드처럼 조금씩 오는 휠은 WHEEL_STEP 만큼 모이면 한 칸 돌고, 잠깐 멈추면 모은 양을 버린다.
@@ -387,7 +393,7 @@ export function BrushCarousel({ brushes, selected, onPick, kind, start = 0, acti
     };
     window.addEventListener("wheel", onWheel, { passive: true });
     return () => window.removeEventListener("wheel", onWheel);
-  }, [n, active, turn]);
+  }, [maxPos, active, turn]);
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowRight") turn(1);
@@ -398,19 +404,19 @@ export function BrushCarousel({ brushes, selected, onPick, kind, start = 0, acti
 
   if (!n) return <p className="m-auto font-bold text-[#FFF8EC]">이 종류에는 아직 브러쉬가 없어요.</p>;
 
-  // 지금 자리 앞뒤로 한 칸씩 더 그려, 양끝에서 붓이 미끄러져 들어오고 나간다
+  // 지금 자리 앞뒤로 한 칸씩 더 그려, 양끝에서 붓이 미끄러져 들어오고 나간다 (첫 붓 앞·마지막 붓 뒤는 비워 둔다)
   const base = Math.floor(pos);
   const mid = (visible - 1) / 2;
-  // 도는 동안 붓이 가는 쪽 반대로 살짝 기운다
+  // 움직이는 동안 붓이 가는 쪽 반대로 살짝 기운다
   const lean = Math.max(-8, Math.min(8, (target.current - pos) * -6));
   const slots = [];
   const shownSlugs = new Set<string>();
-  for (let j = base - 1; j <= base + visible; j++) {
+  for (let j = Math.max(0, base - 1); j <= Math.min(n - 1, base + visible); j++) {
     const o = j - pos;
     const outside = Math.max(0, -o, o - (visible - 1));
     const opacity = 1 - Math.min(1, outside);
     if (opacity <= 0) continue;
-    const b = brushes[((j % n) + n) % n];
+    const b = brushes[j];
     shownSlugs.add(b.slug);
     // 가운데에서 떨어진 정도 (0: 가운데, 1: 양끝)
     const far = Math.min(1, Math.abs(o - mid) / Math.max(1, mid + 0.5));
@@ -454,7 +460,7 @@ export function BrushCarousel({ brushes, selected, onPick, kind, start = 0, acti
   }
 
   return (
-    <div ref={root} role="group" aria-label={`${kind} 브러쉬 진열대. 휠이나 왼쪽·오른쪽 화살표 키로 돌려요`} onKeyDown={onKey} className={`relative isolate ${className ?? ""}`}>
+    <div ref={root} role="group" aria-label={`${kind} 브러쉬 진열대. 휠이나 왼쪽·오른쪽 화살표 키로 옆으로 넘겨요`} onKeyDown={onKey} className={`relative isolate ${className ?? ""}`}>
       <SharedDefs />
       {/* 지금 보이는 붓의 머리 무늬: 붓마다 하나씩만 만들어 둔다 (크기를 잰 뒤에) */}
       {pxPerUnit > 0 && (
@@ -584,7 +590,7 @@ export function BrushCase({ kind, count, onBack, className, children }: { kind: 
           {kind} <span className="text-[0.8em] text-[#FFD23F]">{count}개</span>
         </span>
         {/* 오른쪽: 돌리는 법 */}
-        <span className="relative justify-self-end whitespace-nowrap rounded-full bg-[#2A1C17]/70 px-4 py-1 text-[clamp(0.8rem,1.9vh,1rem)] font-bold text-[#F3E2C4]">↻ 휠을 굴려 돌려 보기</span>
+        <span className="relative justify-self-end whitespace-nowrap rounded-full bg-[#2A1C17]/70 px-4 py-1 text-[clamp(0.8rem,1.9vh,1rem)] font-bold text-[#F3E2C4]">↔ 휠을 굴려 둘러보기</span>
       </div>
       {/* 붓 정보 카드 층: 상자 안쪽·앞판보다 위 */}
       <div ref={setLayer} className="pointer-events-none absolute inset-0 z-20" />

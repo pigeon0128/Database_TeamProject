@@ -20,7 +20,7 @@ const legacyMigration = "023_brush_price_100.sql";
 const gradeMigrations = ["024_user_grade.sql", "025_grade_leaderboard_view.sql"];
 const pendingFrom023 = ["024_dinosaur_catalog_expansion.sql", gradeMigrations[0],
   "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql",
-  "028_dinosaur_tip_consistency.sql"];
+  "028_dinosaur_tip_consistency.sql", "029_common_drawing_queries.sql"];
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
 const imageBytes = Buffer.from(image.split(",")[1], "base64");
 

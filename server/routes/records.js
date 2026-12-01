@@ -10,6 +10,7 @@ import { artworkKey, removeUnreferencedArtworks, saveFile } from "../storage.js"
 /** 완성 그림 최대 크기 (PNG, 바이트) */
 const MAX_ARTWORK_BYTES = 3 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const attemptOrder = "similarity_score DESC, duration_ms, played_at, record_id";
 
 /** "data:image/png;base64,..." 를 PNG 바이트로. 없으면 null */
 function readArtwork(value) {
@@ -57,7 +58,7 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
     const best = await client.query(
       `SELECT record_id FROM play_records
         WHERE user_id = $1 AND drawing_id = $2
-        ORDER BY similarity_score DESC, duration_ms ASC, played_at ASC, record_id ASC
+        ORDER BY ${attemptOrder}
         LIMIT 1`,
       [req.userId, drawingId],
     );
@@ -92,6 +93,31 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
   }
 });
 
+async function overallLeaderboard(params) {
+  const query = (best) => pool.query(
+    `WITH ranked AS (
+       SELECT row_number() OVER (ORDER BY ${attemptOrder}) AS ranking, b.*, a.image_key
+       FROM (${best}) b LEFT JOIN user_artworks a USING (record_id)
+     )
+     SELECT * FROM ranked WHERE ranking <= $2 OR user_id = $3 ORDER BY ranking`,
+    params,
+  );
+  try {
+    return await query(`
+      SELECT record_id, user_id, nickname, similarity_score, duration_ms, played_at
+      FROM v_best_attempts WHERE drawing_id = $1`);
+  } catch (error) {
+    if (error.code !== "42P01" || !error.message.includes('"v_best_attempts"')) throw error;
+    // The public overall board also runs while a legacy database is being upgraded.
+    return query(`
+      SELECT record_id, user_id, nickname, similarity_score, duration_ms, played_at
+      FROM (
+        SELECT DISTINCT ON (user_id) record_id, user_id, similarity_score, duration_ms, played_at
+        FROM play_records WHERE drawing_id = $1 ORDER BY user_id, ${attemptOrder}
+      ) prior JOIN users USING (user_id)`);
+  }
+}
+
 // database/queries/leaderboard.sql 과 같은 규칙(사용자별 최고 기록 1건, 일치율↓ 시간↑ 완료시각↑ 기록ID↑)에
 // 그림 ID·개수를 매개변수로 받고, 상위 N명 밖에 있는 내 순위도 함께 돌려준다. 기록의 그림 경로(image_key)도 함께 준다.
 recordRoutes.get("/leaderboard", async (req, res) => {
@@ -111,31 +137,7 @@ recordRoutes.get("/leaderboard", async (req, res) => {
       WHERE drawing_id = $1 AND grade = $4 AND (grade_ranking <= $2 OR user_id = $3)
       ORDER BY grade_ranking`,
     [drawingId, limit, me, grade],
-  ) : await pool.query(
-    `WITH best_attempts AS (
-        SELECT p.record_id, p.user_id, p.similarity_score, p.duration_ms, p.played_at,
-               ROW_NUMBER() OVER (
-                   PARTITION BY p.user_id
-                   ORDER BY p.similarity_score DESC, p.duration_ms ASC, p.played_at ASC, p.record_id ASC
-               ) AS attempt_rank
-          FROM play_records p
-         WHERE p.drawing_id = $1
-     ), ranked AS (
-        SELECT ROW_NUMBER() OVER (
-                   ORDER BY b.similarity_score DESC, b.duration_ms ASC, b.played_at ASC, b.record_id ASC
-               ) AS ranking,
-               b.record_id, b.user_id, u.nickname, b.similarity_score, b.duration_ms, b.played_at,
-               a.image_key
-          FROM best_attempts b
-          JOIN users u ON u.user_id = b.user_id
-          LEFT JOIN user_artworks a ON a.record_id = b.record_id
-         WHERE b.attempt_rank = 1
-     )
-     SELECT * FROM ranked
-      WHERE ranking <= $2 OR user_id = $3
-      ORDER BY ranking`,
-    [drawingId, limit, me],
-  );
+  ) : await overallLeaderboard([drawingId, limit, me]);
 
   const entries = rows.map((r) => ({
     ranking: Number(r.ranking),

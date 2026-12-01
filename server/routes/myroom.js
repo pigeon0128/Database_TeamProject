@@ -17,20 +17,12 @@ const MAX_STORED_OBJECTS = 50
 // creature_profiles는 분류에만 사용한다. 없는 장면은 기존 /api/drawings와 같이 story다.
 async function roomArtworks(client, userId, ids = null) {
   const { rows } = await client.query(
-    `WITH ranked_artworks AS (
-       SELECT p.drawing_id, a.image_key,
-              ROW_NUMBER() OVER (
-                PARTITION BY p.drawing_id
-                ORDER BY p.similarity_score DESC, p.duration_ms ASC, p.played_at ASC, p.record_id ASC
-              ) AS rn
-         FROM play_records p JOIN user_artworks a ON a.record_id = p.record_id
-        WHERE p.user_id = $1 AND ($2::bigint[] IS NULL OR p.drawing_id = ANY($2::bigint[]))
-     )
-     SELECT d.drawing_id, d.title, c.slug, a.image_key,
+    `SELECT d.drawing_id, d.title, c.slug, a.image_key,
             CASE WHEN c.drawing_id IS NULL THEN 'story' ELSE 'creature' END AS kind
-       FROM ranked_artworks a JOIN drawings d ON d.drawing_id = a.drawing_id
+       FROM v_best_saved_artworks a JOIN drawings d ON d.drawing_id = a.drawing_id
        LEFT JOIN creature_profiles c ON c.drawing_id = d.drawing_id
-      WHERE a.rn = 1 ORDER BY d.chapter_id, d.drawing_order, d.drawing_id`,
+      WHERE a.user_id = $1 AND ($2::bigint[] IS NULL OR a.drawing_id = ANY($2::bigint[]))
+      ORDER BY d.chapter_id, d.drawing_order, d.drawing_id`,
     [userId, ids],
   )
   const available = await Promise.all(
@@ -85,16 +77,17 @@ const summary = (row) => ({
   createdAt: row.created_at,
 })
 
+const ROOM_SCHEMA_VERSION = 1
 const state = (row) =>
   row
     ? {
-        schemaVersion: row.schema_version,
+        schemaVersion: ROOM_SCHEMA_VERSION,
         revision: row.revision,
         layout: row.layout,
         updatedAt: row.updated_at,
       }
     : {
-        schemaVersion: 1,
+        schemaVersion: ROOM_SCHEMA_VERSION,
         revision: 0,
         layout: { objects: [] },
         updatedAt: null,
@@ -220,7 +213,7 @@ myroomRoutes.put("/", async (req, res) => {
     !Number.isSafeInteger(expected) ||
     expected < 0 ||
     expected >= 2147483647 ||
-    req.body?.schemaVersion !== 1
+    req.body?.schemaVersion !== ROOM_SCHEMA_VERSION
   )
     throw new BadRequest("방 버전이 올바르지 않아요.")
   let layout

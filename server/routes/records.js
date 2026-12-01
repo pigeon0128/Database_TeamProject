@@ -5,7 +5,7 @@ import { Router } from "express";
 import { requireUser, sessionUserId } from "../auth.js";
 import { pool } from "../db.js";
 import { BadRequest } from "../errors.js";
-import { artworkKey, removeFile, saveFile } from "../storage.js";
+import { artworkKey, removeUnreferencedArtworks, saveFile } from "../storage.js";
 
 /** 완성 그림 최대 크기 (PNG, 바이트) */
 const MAX_ARTWORK_BYTES = 3 * 1024 * 1024;
@@ -69,19 +69,9 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
           RETURNING a.image_key, a.record_id`,
         [req.userId, drawingId, recordId],
       );
-      const ownedKeys = removed.rows
+      oldKeys = removed.rows
         .filter((r) => r.image_key === artworkKey(req.userId, r.record_id))
         .map((r) => r.image_key);
-      if (ownedKeys.length) {
-        const { rows: [schema] } = await client.query("SELECT to_regclass('public.user_ai_artworks') AS ai_artworks");
-        const referenced = await client.query(
-          `SELECT image_key FROM user_artworks WHERE image_key = ANY($1::text[])
-           ${schema.ai_artworks ? "UNION SELECT image_key FROM user_ai_artworks WHERE image_key = ANY($1::text[])" : ""}`,
-          [ownedKeys],
-        );
-        const stillUsed = new Set(referenced.rows.map((r) => r.image_key));
-        oldKeys = ownedKeys.filter((key) => !stillUsed.has(key));
-      }
       const key = artworkKey(req.userId, recordId);
       await saveFile(key, artwork, { flag: "wx" });
       newKey = key;
@@ -89,12 +79,12 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
     }
     commitStarted = true;
     await client.query("COMMIT");
-    await Promise.all(oldKeys.map(removeFile));
+    await removeUnreferencedArtworks(client, oldKeys);
     res.status(201).json({ recordId: Number(recordId), playedAt: rows[0].played_at, isBest, imageKey: newKey });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     if (newKey && (!commitStarted || ["23514", "23505", "23503", "40001", "40P01"].includes(err.code))) {
-      await removeFile(newKey);
+      await removeUnreferencedArtworks(client, [newKey]);
     }
     throw err;
   } finally {

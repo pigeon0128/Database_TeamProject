@@ -19,7 +19,8 @@ const read = (path) => readFile(join(root, path), "utf8");
 const legacyMigration = "023_brush_price_100.sql";
 const gradeMigrations = ["024_user_grade.sql", "025_grade_leaderboard_view.sql"];
 const pendingFrom023 = ["024_dinosaur_catalog_expansion.sql", gradeMigrations[0],
-  "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql"];
+  "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql",
+  "028_dinosaur_tip_consistency.sql"];
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
 const imageBytes = Buffer.from(image.split(",")[1], "base64");
 
@@ -362,6 +363,30 @@ test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, a
     await request("/api/ai/artworks/" + (AI_ARTWORK_BASE + Number(legacy.ai_artwork_id)), { method: "DELETE" });
     assert.deepEqual(await readFile(join(uploadDirectory, artwork.imageKey)), imageBytes);
   });
+
+  await t.test("AI deletion and normal replacement preserve path aliases in the other artwork table", async () => {
+    const imageId = randomUUID();
+    await writeFile(join(uploadDirectory, "ai-temp", String(userId), imageId + ".png"), imageBytes);
+    const { artwork } = await request("/api/ai/image/" + imageId + "/myroom", { method: "POST", status: 201 });
+    const regular = await request("/api/play-records", { status: 201,
+      body: { drawingId: unplayed.id, similarityScore: 88, durationMs: 3000, image } });
+    const alias = (key) => key.replace("/", "/./");
+    await db.query("UPDATE user_artworks SET image_key = $2 WHERE record_id = $1", [regular.recordId, alias(artwork.imageKey)]);
+    await request("/api/ai/artworks/" + artwork.drawingId, { method: "DELETE" });
+    assert.deepEqual(await readFile(join(uploadDirectory, artwork.imageKey)), imageBytes);
+    assert.ok((await request("/api/myroom/artworks")).artworks.some((item) => item.imageKey === alias(artwork.imageKey)));
+
+    await db.query("UPDATE user_artworks SET image_key = $2 WHERE record_id = $1", [regular.recordId, regular.imageKey]);
+    const { rows: [legacy] } = await db.query(
+      "INSERT INTO user_ai_artworks(user_id, title, image_key) VALUES ($1, 'legacy normal share', $2) RETURNING ai_artwork_id",
+      [userId, alias(regular.imageKey)],
+    );
+    await request("/api/play-records", { status: 201,
+      body: { drawingId: unplayed.id, similarityScore: 99, durationMs: 2500, image } });
+    assert.deepEqual(await readFile(join(uploadDirectory, regular.imageKey)), imageBytes);
+    assert.ok((await request("/api/myroom/artworks")).artworks.some((item) =>
+      item.drawingId === AI_ARTWORK_BASE + Number(legacy.ai_artwork_id)));
+  });
 });
 
 async function migrationFixture(t) {
@@ -526,7 +551,57 @@ test("both 025 histories are preserved when upgrading a fully applied 025 databa
   const before = await history();
   const { stdout } = await migrate();
   assert.deepEqual(stdout.match(/\b\d{3}_[a-z_]+\.sql/g), pendingFrom023.slice(4));
-  assert.deepEqual((await history()).slice(0, -2), before);
+  assert.deepEqual((await history()).slice(0, -pendingFrom023.slice(4).length), before);
+});
+
+test("026 preflight preserves invalid artwork data and history", { timeout: 65_000 }, async (t) => {
+  const { db, migrate, create } = await migrationFixture(t);
+  await create();
+  await applyBaseline(db);
+  for (const filename of pendingFrom023.slice(0, 5)) {
+    await db.query(await read("database/migrations/" + filename));
+    await db.query("INSERT INTO schema_migrations(filename) VALUES ($1)", [filename]);
+  }
+  const { rows: [user] } = await db.query("INSERT INTO users (nickname) VALUES ('preflight') RETURNING user_id");
+  await db.query(
+    "INSERT INTO user_ai_artworks (ai_artwork_id, user_id, title, image_key) VALUES (0, $1, 'legacy', $2)",
+    [user.user_id, " \t"],
+  );
+  const snapshot = async () => (await db.query("SELECT to_jsonb(a) AS row FROM user_ai_artworks a")).rows;
+  const before = await snapshot();
+  for (const args of [["--check"], []]) {
+    await assert.rejects(migrate(...args), /ai_artwork_id out of range \(id=0\).*blank AI image_key \(id=0\)/s);
+    assert.deepEqual(await snapshot(), before);
+    assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename = $1", [pendingFrom023[5]])).rowCount, 0);
+  }
+});
+
+test("027 dinosaur catalog converges with fresh installation and preserves custom tips", { timeout: 65_000 }, async (t) => {
+  const upgraded = await migrationFixture(t);
+  const fresh = await migrationFixture(t);
+  await upgraded.create();
+  await applyBaseline(upgraded.db);
+  for (const filename of pendingFrom023.slice(0, 6)) {
+    await upgraded.db.query(await read("database/migrations/" + filename));
+    await upgraded.db.query("INSERT INTO schema_migrations(filename) VALUES ($1)", [filename]);
+  }
+  await upgraded.db.query(
+    "UPDATE creature_tips SET content = 'local curated text' WHERE drawing_id = 20 AND tip_order = 2",
+  );
+  const tips = async (db) => (await db.query(
+    "SELECT drawing_id, tip_order, content FROM creature_tips ORDER BY drawing_id, tip_order",
+  )).rows;
+  const before = await tips(upgraded.db);
+  await upgraded.migrate();
+  await fresh.migrate();
+  await fresh.db.connect();
+  const canonical = await tips(fresh.db);
+  const differences = (left, right) => left.filter((row, i) => row.content !== right[i].content);
+  assert.equal(before.length, canonical.length);
+  assert.equal(differences(before, canonical).length, 6);
+  const result = await tips(upgraded.db);
+  assert.equal(result.length, canonical.length);
+  assert.deepEqual(differences(result, canonical), [{ drawing_id: "20", tip_order: 2, content: "local curated text" }]);
 });
 
 test("optional demo seed remains usable on a fresh database", { timeout: 65_000 }, async (t) => {

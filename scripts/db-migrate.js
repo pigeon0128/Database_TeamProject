@@ -10,6 +10,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dbDir = join(root, "database");
 const read = (...parts) => readFileSync(join(dbDir, ...parts), "utf8");
 const withSeed = process.argv.includes("--seed");
+const checkOnly = process.argv.includes("--check");
+const artworkMigration = "027_artwork_integrity.sql";
 
 function databaseUrl() {
   if (process.env.DATABASE_URL) {
@@ -19,6 +21,7 @@ function databaseUrl() {
     }
     return url;
   }
+  if (checkOnly) throw new Error("--check 실행 전 DATABASE_URL을 설정하세요.");
   const envPath = join(root, ".env");
   if (!existsSync(envPath)) {
     copyFileSync(join(root, ".env.example"), envPath);
@@ -131,6 +134,10 @@ async function prepareDinosaurExpansion(client) {
 }
 
 async function runMigration(client, file, sql) {
+  if (file === artworkMigration) {
+    await client.query("LOCK TABLE drawings, user_ai_artworks IN SHARE ROW EXCLUSIVE MODE");
+    await verifyArtworkUpgrade(client);
+  }
   if (file === "010_artwork_files.sql") {
     const hasData = await client.query("SELECT 1 FROM pg_attribute WHERE attrelid = 'user_artworks'::regclass AND attname = 'image_data' AND NOT attisdropped");
     if (hasData.rowCount) {
@@ -168,6 +175,58 @@ async function runMigration(client, file, sql) {
     return;
   }
   await client.query(sql);
+}
+
+async function verifyArtworkUpgrade(client) {
+  const { rows } = await client.query(`
+    SELECT 'drawing_id out of range' AS issue, drawing_id AS id
+      FROM drawings WHERE drawing_id <= 0 OR drawing_id >= 1000000000
+    UNION ALL
+    SELECT 'ai_artwork_id out of range', ai_artwork_id
+      FROM user_ai_artworks WHERE ai_artwork_id NOT BETWEEN 1 AND 9007198254740991
+    UNION ALL
+    SELECT 'blank AI image_key', ai_artwork_id
+      FROM user_ai_artworks WHERE image_key !~ '[^[:space:]]'
+    ORDER BY issue, id LIMIT 20`);
+  const { rows: [source] } = await client.query(`
+    SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'user_ai_artworks'::regclass
+      AND attname = 'source_image_id' AND NOT attisdropped) AS present`);
+  if (source.present) {
+    const { rows: [history] } = await client.query("SELECT to_regclass('public.schema_migrations') AS table_name");
+    const applied = history.table_name && (await client.query(
+      "SELECT 1 FROM schema_migrations WHERE filename = $1", [artworkMigration],
+    )).rowCount;
+    if (!applied) {
+      const { rows: duplicates } = await client.query(`
+        SELECT 'duplicate source for user' AS issue, MIN(ai_artwork_id) AS id
+          FROM user_ai_artworks WHERE source_image_id IS NOT NULL
+         GROUP BY user_id, source_image_id HAVING COUNT(*) > 1
+         ORDER BY id LIMIT 20`);
+      rows.push(...duplicates, { issue: "source_image_id exists without 027 history", id: null });
+    }
+  }
+  if (rows.length) {
+    const details = rows.map(({ issue, id }) => id === null ? issue : `${issue} (id=${id})`).join(", ");
+    const error = new Error(`027 사전 검사 실패 (표본 최대 항목별 20건). DB와 업로드 폴더를 백업하고 식별자·원본 파일을 대조한 뒤 승인된 복구를 적용하세요. ${details}`);
+    error.code = "23514";
+    throw error;
+  }
+}
+
+async function checkArtworkMigration(client) {
+  await client.query("BEGIN READ ONLY");
+  try {
+    await client.query("SET LOCAL search_path = public");
+    const { rows: [schema] } = await client.query("SELECT to_regclass('public.user_ai_artworks') AS ai");
+    if (!schema.ai) {
+      console.log("026 이전 스키마입니다. 027 사전 검사는 업그레이드 중 다시 실행됩니다.");
+    } else {
+      await verifyArtworkUpgrade(client);
+      console.log("027 작품 호환성 사전 검사를 통과했어요.");
+    }
+  } finally {
+    await client.query("ROLLBACK");
+  }
 }
 
 async function recoverGradeHistory(client, file, sql) {
@@ -246,9 +305,10 @@ async function migrate(client) {
 }
 
 try {
-  const client = await connectOrCreate(databaseUrl());
+  const client = await (checkOnly ? connect : connectOrCreate)(databaseUrl());
   try {
-    await migrate(client);
+    if (checkOnly) await checkArtworkMigration(client);
+    else await migrate(client);
   } finally {
     await client.end();
   }

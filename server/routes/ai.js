@@ -24,7 +24,7 @@ import { Router } from "express";
 import { requireUser } from "../auth.js";
 import { pool } from "../db.js";
 import { BadRequest } from "../errors.js";
-import { aiArtworkKey, aiTempDir, listFiles, loadFile, removeFile, saveFile } from "../storage.js";
+import { aiArtworkKey, aiTempDir, listFiles, loadFile, removeFile, removeUnreferencedArtworks, saveFile } from "../storage.js";
 import { AI_ARTWORK_BASE } from "../../shared/myroom.js";
 
 export const aiRoutes = Router();
@@ -647,16 +647,10 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
     ]);
     // Legacy keys can be shared or point outside the AI artwork namespace.
     const key = rows[0]?.image_key;
-    if (key === aiArtworkKey(req.userId, aiArtworkId)) {
-      const references = await client.query(
-        `SELECT 1 FROM user_ai_artworks WHERE image_key = $1
-         UNION ALL SELECT 1 FROM user_artworks WHERE image_key = $1 LIMIT 1`,
-        [key],
-      );
-      if (!references.rowCount) imageKey = key;
-    }
+    if (key === aiArtworkKey(req.userId, aiArtworkId)) imageKey = key;
     await client.query("COMMIT");
     if (!rows.length) return res.status(404).json({ error: "이미 지워진 그림이에요." });
+    if (imageKey) await removeUnreferencedArtworks(client, [imageKey]);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     throw err;
@@ -664,7 +658,6 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
     client.release();
   }
   // 파일은 DB 에서 지운 뒤에 지운다 (파일을 못 지워도 목록에서는 사라진다)
-  if (imageKey) await removeFile(imageKey);
   res.json({ ok: true });
 });
 
@@ -716,7 +709,7 @@ aiRoutes.post("/image/:imageId/myroom", requireUser, async (req, res) => {
     await client.query("ROLLBACK").catch(() => {});
     // Keep the file if the server may have committed before the connection failed.
     if (writtenKey && (!commitStarted || ["23514", "23505", "23503", "40001", "40P01"].includes(err.code))) {
-      await removeFile(writtenKey);
+      await removeUnreferencedArtworks(client, [writtenKey]);
     }
     throw err;
   } finally {

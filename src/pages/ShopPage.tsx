@@ -2,27 +2,26 @@
 // 화면 가운데 선을 기준으로 위에는 점원 캐릭터와 말풍선(뒤에 선물 가게 벽장 그림), 아래 나무 카운터 위에는 물건을 사는 칸이 있다.
 //   첫 화면: 왼쪽 인사말 칸 + 오른쪽 메뉴 "1. 특수 브러쉬"
 //   특수 브러쉬를 누르면 오른쪽 메뉴가 종류 4개(무늬 / 반짝이 / 사이버틱 / 삼색반짝이)로 바뀐다.
-//   종류를 고르면 아래 칸이 왼쪽으로 밀려 나가고, 그 종류의 브러쉬 상자가 오른쪽에서 들어온다.
-//   상자에는 붓이 10개씩 담기고, 상자 옆의 "이전" / "다음" 버튼으로 그 종류의 이전·다음 붓 10개를 본다.
-//   붓 아래 이름표는 없고, 붓에 마우스를 올리면 붓 옆에 이름·가격이 뜬다. 넘기면 붓 줄이 한쪽으로 밀려가며 바뀐다 (ShopArt.tsx).
+//   종류를 고르면 아래 칸이 왼쪽으로 밀려 나가고, 그 종류의 붓이 담긴 큰 브러쉬 상자가 오른쪽에서 들어온다.
+//   상자 안에는 머리가 위를 향한 붓이 한 화면에 8개 서 있다 (ShopArt.tsx BrushCase·BrushCarousel).
+//   마우스 휠(또는 ← → 키)을 굴리면 붓이 좌우로 돌고, 어느 쪽으로든 끝없이 한 바퀴씩 계속 돈다.
+//   붓에 마우스를 올리면 붓 아래에 이름·종류·가격 카드가 뜬다. 상자 앞판 왼쪽 "종류 고르기"로 종류 목록에 돌아간다.
 //   붓을 누르면 말풍선이 가격을 알려 주고 거기서 산다 (lib/specialBrushes.ts → POST /api/brushes/<slug>/purchase).
 //   말풍선의 "체험해보기"를 누르면 말풍선이 캐릭터 왼쪽으로 옮겨 가고, 이젤 캔버스가 오른쪽에서 말풍선 자리로 들어와 그 붓으로 그려 볼 수 있다.
 //   캔버스는 카운터 뒤 이젤에 얹혀 있어 아랫부분이 카운터에 가린다.
 //   캔버스의 "뒤로"나 다른 붓을 누르면 캔버스는 오른쪽 화면 밖으로 돌아가고, 말풍선은 다시 오른쪽으로 돌아온다.
-//   그리기 화면의 특수 브러쉬에서 오면(#/shop?from=<그리던 화면>&brush=<붓>) 브러쉬 상자와 그 붓부터 보여 주고,
+//   그리기 화면의 특수 브러쉬에서 오면(#/shop?from=<그리던 화면>&brush=<붓>) 브러쉬 상자를 꺼내 그 붓을 상자 가운데쯤에 두고,
 //   "그리기로 돌아가기"를 누르면 그리던 화면으로 돌아가 그림을 이어 그린다. 고른 붓을 가지고 있으면 그 붓을 쥐여 보낸다.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BRUSH_CATEGORIES, type BrushCategory, type SpecialBrush } from "../lib/api";
 import { useSpecialBrushes } from "../lib/specialBrushes";
 import { isAppPath, navigate, queryParam } from "../router";
-import { BrushBox, CounterBackdrop } from "../components/shop/ShopArt";
+import { BrushCarousel, BrushCase, CAROUSEL_SLOTS, CounterBackdrop, warmBrushArt } from "../components/shop/ShopArt";
 import { ShopWall } from "../components/shop/ShopWall";
 import EaselCanvas from "../components/shop/EaselCanvas";
 
 const GREETING = "무슨 상품을 찾고 있어요?";
 const PICK_KIND = "어떤 브러쉬가 좋아요? 종류를 골라 보세요!";
-/** 상자 하나에 담는 붓 수 */
-const PER_BOX = 10;
 const categoryLabel = (id: BrushCategory) => BRUSH_CATEGORIES.find((c) => c.id === id)?.label ?? id;
 
 /** 말풍선. brush 가 있으면 "체험해보기" 버튼을, buy 면 사기·그만두기 버튼도 붙인다 */
@@ -133,7 +132,7 @@ function SpeechBubble({ bubble, side, cells, busy, onBuy, onTry, onCancel }: { b
 }
 
 /** 중앙선 아래 칸 하나의 틀 (어두운 바탕에 크림색 테두리) */
-const panel = "rounded-2xl border-4 border-[#F3E2C4] bg-[#2A1C17]/75 text-[#FFF8EC] shadow-lg backdrop-blur-[1px]";
+const panel = "rounded-2xl border-4 border-[#F3E2C4] bg-[#2A1C17]/75 text-[#FFF8EC] shadow-lg";
 
 /** 오른쪽 메뉴 칸의 한 줄: 마우스를 올리면 앞에 하트가 나온다 */
 function MenuItem({ label, sub, small, onClick }: { label: string; sub?: string; small?: boolean; onClick: () => void }) {
@@ -207,11 +206,9 @@ export default function ShopPage() {
   const [view, setView] = useState<"menu" | "brushes">(from ? "brushes" : "menu");
   // 첫 화면 오른쪽 메뉴가 브러쉬 종류 목록인지
   const [kinds, setKinds] = useState(false);
-  // 상자에 꺼내 놓은 종류와 몇 번째 상자(10개씩)인지
+  // 상자에 꺼내 놓은 종류와, 처음 왼쪽 첫 칸에 올 붓 번호 (그리기에서 고른 붓을 가운데쯤 두려고 쓴다)
   const [category, setCategory] = useState<BrushCategory>("pattern");
-  const [page, setPage] = useState(0);
-  // 마지막으로 넘긴 쪽 (1: 다음, -1: 이전). 붓이 들어오고 나가는 방향을 정한다
-  const [turnDir, setTurnDir] = useState<1 | -1>(1);
+  const [start, setStart] = useState(0);
   const [bubble, setBubble] = useState<Bubble>({ text: from ? "마음에 드는 브러쉬를 골라 보세요!" : GREETING });
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -221,6 +218,21 @@ export default function ShopPage() {
   // 체험을 끝내고 돌아가는 중인지: 오른쪽 말풍선을 이젤이 다 나간 뒤에 띄우려고 쓴다
   const [returning, setReturning] = useState(false);
   const [tryCount, setTryCount] = useState(0);
+  // 상자 안 붓을 세워 두는지: 메뉴만 보는 동안에는 화면 밖 상자에 붓을 그리지 않는다.
+  // 상자가 들어올 때 세우고, 메뉴로 돌아갈 때는 상자가 다 밀려 나간 뒤(0.7초)에 치운다
+  const [caseFilled, setCaseFilled] = useState(view === "brushes");
+  useEffect(() => {
+    if (view === "brushes") return setCaseFilled(true);
+    const t = setTimeout(() => setCaseFilled(false), 750);
+    return () => clearTimeout(t);
+  }, [view]);
+  // 목록을 받으면, 종류마다 처음 보일 붓들의 무늬를 한가할 때 미리 준비해 둔다 (상자가 들어올 때 멈칫하지 않게)
+  useEffect(() => {
+    if (!brushes) return;
+    const first: string[] = [];
+    for (const { id } of BRUSH_CATEGORIES) first.push(...brushes.filter((b) => b.category === id).slice(0, CAROUSEL_SLOTS + 1).map((b) => b.slug));
+    warmBrushArt(first);
+  }, [brushes]);
 
   /** 나가기: 그리기 화면에서 왔으면 그 화면으로 돌아가 그리던 그림을 바로 이어 그린다 (resume=1, lib/drawingDraft.ts) */
   const leave = () => {
@@ -235,22 +247,9 @@ export default function ShopPage() {
     navigate(`${path}?${params}`);
   };
 
-  const openBrushes = () => {
-    setKinds(true);
-    setBubble({ text: PICK_KIND });
-  };
-  const openKind = (id: BrushCategory) => {
-    setCategory(id);
-    setPage(0);
-    setSelected(null);
-    setView("brushes");
-    setBubble({ text: `${categoryLabel(id)} 브러쉬예요. 마음에 드는 붓을 골라 보세요!` });
-  };
   const counts: Partial<Record<BrushCategory, number>> = {};
   for (const b of brushes ?? []) counts[b.category] = (counts[b.category] ?? 0) + 1;
   const inKind = brushes?.filter((b) => b.category === category) ?? [];
-  const pages = Math.max(1, Math.ceil(inKind.length / PER_BOX));
-  const boxBrushes = inKind.slice(page * PER_BOX, page * PER_BOX + PER_BOX);
   /** 이젤을 오른쪽 화면 밖 대기 자리로 돌려보낸다 */
   const closeEasel = () => {
     if (trying) setReturning(true);
@@ -270,13 +269,17 @@ export default function ShopPage() {
     if (easelBrush) setBubble(brushBubble(brushes?.find((b) => b.slug === easelBrush.slug) ?? easelBrush));
   };
 
-  /** 다른 상자로 넘긴다 (같은 종류의 이전·다음 붓 10개) */
-  const turnPage = (to: number) => {
-    closeEasel();
+  const openBrushes = () => {
+    setKinds(true);
+    setBubble({ text: PICK_KIND });
+  };
+  /** 종류를 고르면 아래 칸이 왼쪽으로 밀려 나가고 그 종류의 브러쉬 상자가 오른쪽에서 들어온다 */
+  const openKind = (id: BrushCategory) => {
+    setCategory(id);
+    setStart(0);
     setSelected(null);
-    setTurnDir(to > page ? 1 : -1);
-    setPage(to);
-    setBubble({ text: `${categoryLabel(category)} 브러쉬 ${to + 1}번째 상자예요.` });
+    setView("brushes");
+    setBubble({ text: `${categoryLabel(id)} 브러쉬예요. 휠을 굴려 둘러보세요!` });
   };
   /** 브러쉬 상자에서 종류 고르기로 돌아간다 */
   const backToMenu = () => {
@@ -303,10 +306,10 @@ export default function ShopPage() {
     pickedWanted.current = true;
     const b = brushes.find((x) => x.slug === wanted);
     if (b) {
-      // 그 붓이 든 종류와 상자를 꺼낸다
+      // 그 붓이 든 종류를 꺼내고, 그 붓이 진열대 가운데쯤 오게 돌려 둔다
       const index = brushes.filter((x) => x.category === b.category).findIndex((x) => x.slug === b.slug);
       setCategory(b.category);
-      setPage(Math.floor(index / PER_BOX));
+      setStart(index - Math.floor((CAROUSEL_SLOTS - 1) / 2));
       setSelected(b.slug);
       setBubble(brushBubble(b));
     }
@@ -341,6 +344,7 @@ export default function ShopPage() {
         {/* 이젤 캔버스: 말풍선 자리, 카운터 뒤에 선다. 다리 윗부분만 카운터 너머로 보이도록 내려 둔다 */}
         <div
           inert={!trying}
+          data-wheel-free
           className={`absolute bottom-[-22%] left-[calc(50%+min(22vh,16rem))] z-20 h-[125%] transition-transform duration-700 ease-in-out ${trying ? "translate-x-0" : "translate-x-[100vw]"}`}
         >
           {easelBrush && <EaselCanvas key={tryCount} slug={easelBrush.slug} name={easelBrush.name} onBack={stopTry} className="h-full" />}
@@ -362,53 +366,36 @@ export default function ShopPage() {
       {/* 중앙선 */}
       <div className="h-2 shrink-0 bg-[#F3E2C4]" aria-hidden="true" />
 
-      {/* 중앙선 아래: 첫 화면 칸과 브러쉬 상자가 옆으로 나란히 있고, 고른 쪽으로 밀어 보여 준다 */}
+      {/* 중앙선 아래: 첫 화면 칸과 브러쉬 상자가 옆으로 나란히 있고, 고른 쪽으로 밀어 보여 준다 (상자는 오른쪽에서 들어온다) */}
       <section aria-label="상품" className="relative min-h-0 flex-1 overflow-hidden">
         <CounterBackdrop className="absolute inset-0 h-full w-full" />
-        <div className={`relative flex h-full w-[200%] transition-transform duration-500 ease-out ${view === "brushes" ? "-translate-x-1/2" : "translate-x-0"}`}>
+        <div className={`relative flex h-full w-[200%] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${view === "brushes" ? "-translate-x-1/2" : "translate-x-0"}`}>
           <div className="h-full w-1/2 p-[clamp(0.75rem,3vh,2rem)]" inert={view !== "menu"}>
             <div className="mx-auto h-full max-w-6xl">
               <MenuPanel cells={cells} kinds={kinds} counts={counts} onBrushes={openBrushes} onKind={openKind} onBack={backToTop} />
             </div>
           </div>
-          {/* 상자는 칸 맨 위(카운터 윗모서리)에서 조금만 내려 두고, 그 아래 남는 자리 가운데에 종류·상자 순서 표시를 둔다 */}
-          <div className="relative flex h-full w-1/2 flex-col items-center px-[clamp(0.5rem,2vh,1.5rem)] pb-[clamp(0.5rem,2vh,1.5rem)] pt-[clamp(0.5rem,2.5vh,1.5rem)]" inert={view !== "brushes"}>
-            <button type="button" onClick={backToMenu} className="absolute left-5 top-3 z-10 rounded-full border-2 border-[#F3E2C4] bg-[#2A1C17]/85 px-4 py-1.5 text-sm font-bold text-[#FFF8EC] transition hover:bg-[#2A1C17] sm:left-8">
-              ← 종류 고르기
-            </button>
-            {error ? (
-              <p className="m-auto font-bold text-red-300">{error}</p>
-            ) : brushes ? (
-              <>
-                <BrushBox
-                  // 종류가 바뀌면 상자를 새로 꺼내고, 같은 종류 안에서 넘길 때는 붓 줄만 밀려가며 바뀐다
-                  key={category}
-                  turnKey={String(page)}
-                  dir={turnDir}
-                  brushes={boxBrushes}
-                  slots={PER_BOX}
+          {/* 브러쉬 상자: 카운터 윗모서리에서 조금 내려 두고, 칸 아래 끝까지 크게 */}
+          <div className="h-full w-1/2 px-[clamp(0.5rem,2vw,2rem)] pt-[clamp(0.4rem,1.5vh,1rem)]" inert={view !== "brushes"}>
+            <BrushCase kind={categoryLabel(category)} count={inKind.length} onBack={backToMenu} className="mx-auto h-full max-w-[1600px]">
+              {error ? (
+                <p className="flex h-full items-center justify-center font-bold text-red-200">{error}</p>
+              ) : brushes && (caseFilled || view === "brushes") ? (
+                <BrushCarousel
+                  // 종류나 처음 자리가 바뀌면 진열대를 새로 세운다
+                  key={`${category}:${start}`}
+                  brushes={inKind}
+                  start={start}
+                  active={view === "brushes"}
                   selected={selected}
                   onPick={pick}
-                  prev={page > 0 ? { label: `${categoryLabel(category)} 이전 브러쉬 보기`, onClick: () => turnPage(page - 1) } : undefined}
-                  next={page < pages - 1 ? { label: `${categoryLabel(category)} 다음 브러쉬 보기`, onClick: () => turnPage(page + 1) } : undefined}
-                  // 높이는 너비에 맞춰 정해지고, 칸이 낮으면 아래 순서 표시 자리만 남기고 줄어든다
-                  className="min-h-0 w-full max-w-6xl shrink"
+                  kind={categoryLabel(category)}
+                  className="h-full w-full"
                 />
-              </>
-            ) : (
-              <p className="m-auto font-bold text-[#FFF8EC]">브러쉬를 꺼내는 중…</p>
-            )}
-            {/* 지금 보는 종류와 몇 번째 상자인지: 상자와 칸 아래쪽 사이 가운데에 크게 */}
-            <div className="flex w-full shrink-0 grow items-center justify-center pt-[clamp(0.25rem,1vh,0.75rem)]">
-              <div className="flex items-center gap-3 rounded-full border-[3px] border-[#F3E2C4] bg-[#2A1C17]/90 px-6 py-1.5 text-[clamp(1.05rem,2.8vh,1.5rem)] font-black text-[#FFF8EC] shadow-lg">
-                {categoryLabel(category)}
-                {pages > 1 && (
-                  <span className="tabular-nums text-[#FFD23F]">
-                    {page + 1} / {pages}
-                  </span>
-                )}
-              </div>
-            </div>
+              ) : !brushes ? (
+                <p className="flex h-full items-center justify-center font-bold text-[#FFF8EC]">브러쉬를 꺼내는 중…</p>
+              ) : null}
+            </BrushCase>
           </div>
         </div>
       </section>

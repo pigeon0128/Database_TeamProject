@@ -629,8 +629,8 @@ function patternTile(slug: string, color: string) {
 
 /** 그림 브러쉬 그림의 원래 크기 (그림판 픽셀). 그림판에 1:1 로 깐다 (textureBrushes.ts) */
 export const TEXTURE_SIZE = { w: 1600, h: 1000 } as const;
-/** 무늬 브러쉬를 그림판에 깔 때의 기울기 (patternFor 와 같다) */
-export const DRAW_PATTERN_ROTATE = PATTERN_ROTATE;
+/** 무늬 브러쉬를 깔 때의 기본 배율·기울기 (patternFor 와 같다) */
+export const DRAW_PATTERN = { scale: PATTERN_SCALE, rotate: PATTERN_ROTATE } as const;
 
 const tileUrls = new Map<string, { url: string; size: number }>();
 /** 무늬 브러쉬 한 칸 그림 (data URL)과 그 한 칸의 크기 (그림판 픽셀, 배율 적용 전) */

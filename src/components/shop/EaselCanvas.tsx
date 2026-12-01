@@ -8,8 +8,8 @@ import { patternFor, preloadBrushTexture } from "../../lib/drawing/brushPatterns
 const TRIAL_COLOR = "#e9474e";
 /** 획 굵기 (CSS 픽셀) */
 const TRIAL_SIZE = 22;
-/** 캔버스가 작아서 무늬도 작게 깐다 */
-const TRIAL_SCALE = 0.7;
+/** 캔버스가 작아서 무늬도 작게 깐다. 상점 붓 머리 무늬도 이 크기로 보여 준다 (ShopArt.tsx) */
+export const TRIAL_SCALE = 0.7;
 
 const LINE = "#7A5A32";
 const WOOD = "#E2C08D";

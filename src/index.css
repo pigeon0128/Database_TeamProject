@@ -69,69 +69,23 @@ button {
   animation: bubble-pop 0.25s ease-out 0.2s both;
 }
 
-/* 기프트샵 브러쉬 상자를 넘길 때 (ShopArt.tsx BrushBox): 원래 붓과 새 붓이 한 줄로 이어 붙은 채 한쪽으로 함께 밀려간다.
-   brush-train: 그 한 줄 전체를 --slide 만큼 떨어진 곳에서 제자리로 옮긴다 (출발은 천천히, 끝에서 살짝 지나쳤다가 선다).
-   brush-sway: 움직이는 동안 붓 머리가 뒤로 쳐지게 기울고(--tilt), 멈출 때 앞으로 한 번 흔들렸다가 선다. 모든 붓이 똑같이 움직인다 */
-@keyframes brush-train {
-  0% {
-    translate: var(--slide) 0;
-  }
-  78% {
-    translate: calc(var(--slide) * -0.025) 0;
-  }
-  100% {
-    translate: 0 0;
-  }
-}
-
-@keyframes brush-sway {
-  0% {
-    rotate: 0deg;
-  }
-  25% {
-    rotate: var(--tilt);
-  }
-  62% {
-    rotate: var(--tilt);
-  }
-  80% {
-    rotate: calc(var(--tilt) * -0.5);
-  }
-  92% {
-    rotate: calc(var(--tilt) * 0.15);
-  }
-  100% {
-    rotate: 0deg;
-  }
-}
-
-.brush-train {
-  animation: brush-train 0.65s cubic-bezier(0.45, 0, 0.2, 1) both;
-}
-
-.brush-sway {
-  animation: brush-sway 0.65s linear both;
-  /* 손잡이 끝(붓 그림의 위 가운데)을 축으로 기운다 */
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-}
-
-/* 붓에 마우스를 올리면 옆에 뜨는 이름표 */
-@keyframes brush-tip-pop {
+/* 기프트샵 붓에 마우스를 올리면 뜨는 정보 카드 (ShopArt.tsx BrushCarousel) */
+@keyframes brush-card-pop {
   from {
     opacity: 0;
-    scale: 0.85;
+    scale: 0.9;
+    translate: 0 -6px;
   }
   to {
     opacity: 1;
     scale: 1;
+    translate: 0 0;
   }
 }
 
-.brush-tip-pop {
-  transform-box: fill-box;
-  transform-origin: var(--tip-origin, left center);
-  animation: brush-tip-pop 0.16s ease-out both;
+.brush-card-pop {
+  transform-origin: inherit;
+  animation: brush-card-pop 0.16s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {

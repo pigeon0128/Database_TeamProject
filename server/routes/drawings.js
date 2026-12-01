@@ -12,6 +12,7 @@ drawingRoutes.get("/", async (_req, res) => {
        FROM drawings d
        JOIN chapters c ON c.chapter_id = d.chapter_id
        LEFT JOIN creature_profiles p ON p.drawing_id = d.drawing_id
+      WHERE (to_jsonb(d)->>'catalog_only') IS DISTINCT FROM 'true'
       ORDER BY c.chapter_order, d.drawing_order`,
   );
   res.json({

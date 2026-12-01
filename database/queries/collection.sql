@@ -6,6 +6,7 @@ SELECT
     ra.similarity_score AS best_score, ra.duration_ms AS best_duration_ms
 FROM drawings d JOIN chapters c USING (chapter_id)
 LEFT JOIN v_best_saved_artworks ra ON ra.drawing_id = d.drawing_id AND ra.user_id = $1
+WHERE NOT d.catalog_only
 ORDER BY c.chapter_order, d.drawing_order;
 
 -- 2. 챕터별 그림 수집 집계. $1: user_id
@@ -13,8 +14,10 @@ SELECT
     c.chapter_id, c.title, COUNT(d.drawing_id) AS total_drawings,
     COUNT(cd.drawing_id) AS collected_drawings
 FROM chapters c
-LEFT JOIN drawings d ON d.chapter_id = c.chapter_id
+LEFT JOIN drawings d ON d.chapter_id = c.chapter_id AND NOT d.catalog_only
 LEFT JOIN v_completed_drawings cd ON cd.drawing_id = d.drawing_id AND cd.user_id = $1
+WHERE EXISTS (SELECT 1 FROM drawings active WHERE active.chapter_id = c.chapter_id AND NOT active.catalog_only)
+   OR NOT EXISTS (SELECT 1 FROM drawings any_drawing WHERE any_drawing.chapter_id = c.chapter_id)
 GROUP BY c.chapter_id, c.title, c.chapter_order
 ORDER BY c.chapter_order;
 

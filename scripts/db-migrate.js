@@ -138,6 +138,10 @@ async function runMigration(client, file, sql) {
     await client.query("LOCK TABLE drawings, user_ai_artworks IN SHARE ROW EXCLUSIVE MODE");
     await verifyArtworkUpgrade(client);
   }
+  if (file === "030_story_catalog_and_drafts.sql") {
+    // Stock drawings missing on a fresh database must exist before assigning stable codes.
+    await client.query(transactionBody(read("seeds", "content.sql"), "content.sql"));
+  }
   if (file === "010_artwork_files.sql") {
     const hasData = await client.query("SELECT 1 FROM pg_attribute WHERE attrelid = 'user_artworks'::regclass AND attname = 'image_data' AND NOT attisdropped");
     if (hasData.rowCount) {

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import pg from "pg";
 import { AI_ARTWORK_BASE, ROOM } from "../../shared/myroom.js";
+import { storyCatalog } from "../../scripts/story-catalog.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const run = promisify(execFile);
@@ -20,7 +21,7 @@ const legacyMigration = "023_brush_price_100.sql";
 const gradeMigrations = ["024_user_grade.sql", "025_grade_leaderboard_view.sql"];
 const pendingFrom023 = ["024_dinosaur_catalog_expansion.sql", gradeMigrations[0],
   "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql",
-  "028_dinosaur_tip_consistency.sql", "029_common_drawing_queries.sql"];
+  "028_dinosaur_tip_consistency.sql", "029_common_drawing_queries.sql", "030_story_catalog_and_drafts.sql"];
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
 const imageBytes = Buffer.from(image.split(",")[1], "base64");
 
@@ -144,6 +145,12 @@ test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, a
   const [below, exact, above, noImage, olderImage, unplayed] = drawings.filter((drawing) => drawing.category !== null);
   const story = drawings.find((drawing) => drawing.category === null);
   assert.ok(unplayed && story, "The baseline content must contain six creature drawings and a story drawing");
+  const legacyDraftKeys = ["character", "story:forest-music", "story:creature-lion", "story:ch1-1-scene-01", "story:retired-scene"];
+  for (const key of legacyDraftKeys) {
+    await request("/api/drafts/" + key, { method: "PUT", body: { strokes: [{ points: [[2, 4], [4, 8]] }], name: "legacy draft" } });
+  }
+  const legacyDrafts = await request("/api/drafts");
+  const draftDetails = await Promise.all(legacyDraftKeys.map((key) => request("/api/drafts/" + key)));
 
   const records = new Map();
   for (const [drawing, similarityScore, artwork] of [
@@ -183,9 +190,42 @@ test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, a
     cookie = undefined;
     assert.deepEqual(await request("/api/auth/login", { body: credentials }), account);
     assert.deepEqual(await request(boardPath), beforeBoard);
+    assert.deepEqual(await request("/api/drafts"), legacyDrafts);
+    for (const [index, key] of legacyDraftKeys.entries()) {
+      assert.deepEqual(await request("/api/drafts/" + key), draftDetails[index]);
+    }
     for (const record of records.values()) {
       assert.deepEqual(await readFile(join(uploadDirectory, record.imageKey)), imageBytes);
     }
+  });
+
+  await t.test("story catalog matches frontend inputs without exposing unlinked IDs and all draft kinds round trip", async () => {
+    const catalog = await storyCatalog();
+    const expected = catalog.flatMap((chapter) => chapter.drawings.map((drawing, index) => ({
+      ...drawing, chapter_code: chapter.chapter_code, drawing_order: index + 1,
+    })));
+    assert.equal(expected.length, 66);
+    const { rows } = await db.query(`
+      SELECT d.drawing_code, d.title, d.reference_image_key, c.chapter_code, d.drawing_order
+      FROM drawings d JOIN chapters c USING (chapter_id)
+      JOIN drawing_targets t USING (drawing_id)
+      WHERE d.catalog_only AND t.target_code = 'story:' || d.drawing_code
+      ORDER BY c.chapter_order, d.drawing_order`);
+    assert.deepEqual(rows, expected);
+    const visible = (await request("/api/drawings")).drawings;
+    assert.equal(visible.length, 26);
+    assert.deepEqual(visible.filter((drawing) => drawing.category === null).map((drawing) => drawing.id), [1]);
+    const unavailable = await request("/api/play-records", { status: 400,
+      body: { drawingId: 10001, similarityScore: 95, durationMs: 1000 } });
+    assert.deepEqual(unavailable, { error: "존재하지 않는 그림이거나 사용자예요." });
+    const key = "story:unlisted-but-valid";
+    await request("/api/drafts/" + key, { method: "PUT", body: { strokes: [], name: "new draft" } });
+    assert.equal((await request("/api/drafts/" + key)).draft.name, "new draft");
+    assert.deepEqual((await db.query(
+      "SELECT target_type, drawing_id FROM drawing_targets WHERE target_code = $1", [key],
+    )).rows, [{ target_type: "unmapped", drawing_id: null }]);
+    await request("/api/drafts/" + key, { method: "DELETE" });
+    assert.deepEqual(await request("/api/drafts/" + key), { draft: null });
   });
 
   await t.test("the committed parameterized SQL filters drawing and grade and bounds NULL and large limits", async () => {
@@ -604,6 +644,21 @@ test("027 dinosaur catalog converges with fresh installation and preserves custo
   assert.deepEqual(differences(result, canonical), [{ drawing_id: "20", tip_order: 2, content: "local curated text" }]);
 });
 
+test("reserved catalog ID collision leaves the original row and the new migration unapplied", { timeout: 65_000 }, async (t) => {
+  const { db, migrate, create } = await migrationFixture(t);
+  await create();
+  await applyBaseline(db);
+  await db.query(`
+    INSERT INTO drawings(drawing_id, chapter_id, title, reference_image_key, drawing_order)
+    OVERRIDING SYSTEM VALUE VALUES (10001, 1, 'Locally cataloged', 'local/file.webp', 2)`);
+  const snapshot = async () => (await db.query("SELECT to_jsonb(d) AS row FROM drawings d WHERE drawing_id = 10001")).rows;
+  const before = await snapshot();
+  await assert.rejects(migrate(), /030_story_catalog_and_drafts.sql.*drawings_pkey/s);
+  assert.deepEqual(await snapshot(), before);
+  assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename LIKE '030_%'")).rowCount, 0);
+  assert.equal((await db.query("SELECT to_regclass('drawing_targets') AS targets")).rows[0].targets, null);
+});
+
 test("optional demo seed remains usable on a fresh database", { timeout: 65_000 }, async (t) => {
   const { db, migrate } = await migrationFixture(t);
   await migrate("--seed");
@@ -611,7 +666,8 @@ test("optional demo seed remains usable on a fresh database", { timeout: 65_000 
   const count = async (table) => (await db.query("SELECT 1 FROM " + table)).rowCount;
   assert.equal(await count("users"), 3);
   assert.equal(await count("play_records"), 4);
-  assert.equal(await count("drawings"), 26);
+  assert.equal(await count("drawings"), 92);
+  assert.equal((await db.query("SELECT 1 FROM drawings WHERE NOT catalog_only")).rowCount, 26);
   await migrate("--seed");
   assert.equal(await count("play_records"), 4);
 });

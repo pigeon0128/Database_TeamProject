@@ -625,6 +625,26 @@ function patternTile(slug: string, color: string) {
   return tile;
 }
 
+// ── 그리기 화면 밖(상점 붓 그림)에서 무늬를 보여 주기 ──
+
+/** 그림 브러쉬 그림의 원래 크기 (그림판 픽셀). 그림판에 1:1 로 깐다 (textureBrushes.ts) */
+export const TEXTURE_SIZE = { w: 1600, h: 1000 } as const;
+/** 무늬 브러쉬를 깔 때의 기본 배율·기울기 (patternFor 와 같다) */
+export const DRAW_PATTERN = { scale: PATTERN_SCALE, rotate: PATTERN_ROTATE } as const;
+
+const tileUrls = new Map<string, { url: string; size: number }>();
+/** 무늬 브러쉬 한 칸 그림 (data URL)과 그 한 칸의 크기 (그림판 픽셀, 배율 적용 전) */
+export function patternTileUrl(slug: string, color: string) {
+  const key = `${slug}:${color}`;
+  let tile = tileUrls.get(key);
+  if (!tile) {
+    const canvas = patternTile(slug, color);
+    tile = { url: canvas.toDataURL(), size: canvas.width };
+    tileUrls.set(key, tile);
+  }
+  return tile;
+}
+
 /** ctx 에서 붓 색으로 쓸 무늬. 캔버스 원점에 고정되어 획을 여러 번 나눠 그려도 무늬가 이어진다.
  *  그림 브러쉬는 기본 크기(scale = PATTERN_SCALE)에서 그림을 1:1 로 깔고, 아직 못 불러왔으면 평균색을 돌려준다.
  *  preview: 그림 한 장 안쪽만 보이는 작은 미리보기 — 이음매 없는 타일을 만들지 않고 원본 그림을 깐다

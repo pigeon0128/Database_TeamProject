@@ -1,5 +1,7 @@
 # DOROLAND 데이터베이스 정규화 검토
 
+이 문서는 안정화 스키마 027의 판정 기록이다. 최신 개편 스키마와 FD는 [032 정규화 증명](NORMALIZATION_PROOF.md)에서 확인한다.
+
 기준 커밋은 `origin/main`의 `506dc9074288e3c37a1695458807756455e6c5fb`다. PostgreSQL 18.6에서 027까지 실제 적용하고 `pg_dump --schema-only --schema=public` 및 시스템 카탈로그로 대조했다. 애플리케이션 테이블 16개, 배포 관리 테이블 1개와 파생 VIEW 1개를 검토했다.
 
 ## AS-IS · 함수 종속성과 정규형

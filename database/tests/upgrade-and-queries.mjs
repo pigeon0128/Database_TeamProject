@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -432,6 +432,23 @@ test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, a
       item.drawingId === AI_ARTWORK_BASE + Number(legacy.ai_artwork_id)));
   });
 
+  await t.test("normal replacement cannot unlink a file used through a percent-encoded public image URL", async () => {
+    const saved = await request("/api/play-records", { status: 201,
+      body: { drawingId: below.id, similarityScore: 92, durationMs: 4000, image } });
+    const encoded = saved.imageKey.replace(/([0-9])\.png$/, (_, digit) =>
+      "%" + digit.charCodeAt(0).toString(16) + ".png");
+    await db.query("INSERT INTO user_ai_artworks(user_id,title,image_key) VALUES ($1,'legacy URL',$2)", [userId, encoded]);
+    const readPublic = async () => {
+      const response = await fetch(base + "/uploads/" + encoded);
+      assert.equal(response.status, 200);
+      return Buffer.from(await response.arrayBuffer());
+    };
+    assert.deepEqual(await readPublic(), imageBytes);
+    await request("/api/play-records", { status: 201,
+      body: { drawingId: below.id, similarityScore: 97, durationMs: 2500, image } });
+    assert.deepEqual(await readPublic(), imageBytes);
+  });
+
   await t.test("brush charge and AI debit, success or retryable refund stay consistent with the wallet", async () => {
     const first = await request("/api/brushes");
     const brush = first.brushes.find((item) => !item.owned);
@@ -500,6 +517,49 @@ test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, a
     assert.equal((await request("/api/ai/image")).cells, success.cells - wallet.cost);
     await db.query("DROP TRIGGER fail_refund_fixture ON cell_transactions");
     assert.equal((await db.query("SELECT finish_ai_cell_job($1, false) AS cells", [pending.request_key])).rows[0].cells, success.cells);
+  });
+
+  await t.test("consuming or expiring a temporary PNG cannot remove bytes used by a durable artwork", async () => {
+    const saved = await request("/api/play-records", { status: 201,
+      body: { drawingId: unplayed.id, similarityScore: 100, durationMs: 2300, image } });
+    const imageId = randomUUID();
+    const key = `ai-temp/${userId}/${imageId}.png`;
+    const file = join(uploadDirectory, key);
+    await writeFile(file, imageBytes);
+    await db.query("UPDATE user_artworks SET image_key = $1 WHERE record_id = $2", [key, saved.recordId]);
+    const endpoint = "/api/ai/image/" + imageId + "/myroom";
+    const copied = await request(endpoint, { method: "POST", status: 201 });
+    assert.deepEqual(await readFile(file), imageBytes);
+    const expired = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    await utimes(file, expired, expired);
+    await request("/api/ai/image", { body: { prompt: "fixture generation success" } });
+    assert.deepEqual(await readFile(file), imageBytes);
+    assert.deepEqual(await request(endpoint, { method: "POST", status: 201 }), copied);
+  });
+
+  await t.test("simultaneous play records leave exactly one best saved artwork", async () => {
+    const saveScore = (similarityScore) => request("/api/play-records", { status: 201,
+      body: { drawingId: noImage.id, similarityScore, durationMs: 1900, image } });
+    const [lower, higher] = await Promise.all([saveScore(97), saveScore(98)]);
+    assert.notEqual(lower.recordId, higher.recordId);
+    const { rows } = await db.query(`
+      SELECT p.record_id, a.image_key FROM play_records p JOIN user_artworks a USING (record_id)
+      WHERE p.user_id = $1 AND p.drawing_id = $2`, [userId, noImage.id]);
+    assert.deepEqual(rows, [{ record_id: String(higher.recordId), image_key: higher.imageKey }]);
+    assert.deepEqual(await readFile(join(uploadDirectory, higher.imageKey)), imageBytes);
+  });
+
+  await t.test("deleting an unshared AI image still unlinks it in a catalog larger than 1000 references", async () => {
+    await db.query(`
+      INSERT INTO user_ai_artworks(user_id,title,image_key)
+      SELECT $1,'disposable fixture','legacy/missing-' || value || '.png' FROM generate_series(1,1001) value`, [userId]);
+    const source = randomUUID();
+    await writeFile(join(uploadDirectory, "ai-temp", String(userId), source + ".png"), imageBytes);
+    const { artwork } = await request("/api/ai/image/" + source + "/myroom", { method: "POST", status: 201 });
+    const fileUrl = base + "/uploads/" + artwork.imageKey;
+    assert.equal((await fetch(fileUrl)).status, 200);
+    await request("/api/ai/artworks/" + artwork.drawingId, { method: "DELETE" });
+    assert.equal((await fetch(fileUrl)).status, 404);
   });
 });
 
@@ -643,6 +703,15 @@ test("010 preserves bytes and 012 halts before deleting legacy drafts", { timeou
     INSERT INTO play_records(user_id,drawing_id,similarity_score,duration_ms) VALUES(1,1,80,0);
     INSERT INTO drawing_drafts(user_id,draft_key,strokes) VALUES(1,'story:creature-ferriswheel','[]')`);
   await db.query("INSERT INTO user_artworks(record_id,image_data,content_type) VALUES(1,$1,'image/png')", [imageBytes]);
+  const external = await mkdtemp(join(tmpdir(), "doro-migration-external-"));
+  t.after(() => rm(external, { recursive: true, force: true }));
+  await writeFile(join(external, "legacy.png"), imageBytes);
+  await symlink(external, join(uploadDirectory, "external"), process.platform === "win32" ? "junction" : "dir");
+  await db.query("UPDATE user_artworks SET image_key = 'external/legacy.png' WHERE record_id = 1");
+  await assert.rejects(migrate(), /010_artwork_files.sql.*업로드 폴더 밖/s);
+  assert.deepEqual((await db.query("SELECT image_data FROM user_artworks WHERE record_id = 1")).rows[0].image_data, imageBytes);
+  assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename = '010_artwork_files.sql'")).rowCount, 0);
+  await db.query("UPDATE user_artworks SET image_key = NULL WHERE record_id = 1");
   await assert.rejects(migrate(), /012_playground.sql/);
   assert.equal((await db.query("SELECT 1 FROM drawing_drafts")).rowCount, 1);
   assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename = '012_playground.sql'")).rowCount, 0);

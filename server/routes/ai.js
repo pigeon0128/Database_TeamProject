@@ -587,15 +587,12 @@ const IMAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 async function keepImage(userId, image, title) {
   const dir = aiTempDir(userId);
   // 오래됐거나 너무 많은 그림부터 지운다
-  const files = (await listFiles(dir)).filter((f) => f.name.endsWith(".png")).sort((a, b) => b.mtime - a.mtime);
+  const files = (await listFiles(dir))
+    .filter((f) => f.name.endsWith(".png") && IMAGE_ID.test(f.name.slice(0, -4)))
+    .sort((a, b) => b.mtime - a.mtime);
   const now = Date.now();
-  for (const [i, f] of files.entries()) {
-    if (i >= KEEP_PER_USER - 1 || now - f.mtime > KEEP_MS) {
-      const id = f.name.slice(0, -4);
-      await removeFile(`${dir}/${id}.png`);
-      await removeFile(`${dir}/${id}.json`);
-    }
-  }
+  const expired = files.filter((f, i) => i >= KEEP_PER_USER - 1 || now - f.mtime > KEEP_MS);
+  await removeTempImages(dir, expired.map((f) => f.name.slice(0, -4)));
   const id = randomUUID();
   const metadata = `${dir}/${id}.json`;
   await saveFile(metadata, JSON.stringify({ title }), { flag: "wx" });
@@ -606,6 +603,20 @@ async function keepImage(userId, image, title) {
     throw error;
   }
   return id;
+}
+
+async function removeTempImages(dir, ids, existingClient) {
+  if (!ids.length) return;
+  let client = existingClient;
+  try {
+    client ??= await pool.connect();
+    const removed = await removeUnreferencedArtworks(client, ids.map((id) => `${dir}/${id}.png`));
+    await Promise.all(ids.filter((id) => removed.has(`${dir}/${id}.png`)).map((id) => removeFile(`${dir}/${id}.json`)));
+  } catch (error) {
+    console.warn("[ai] 임시 그림 정리를 보류했어요:", error.code);
+  } finally {
+    if (!existingClient) client?.release();
+  }
 }
 
 /** 마이룸 작품 목록에 보일 이름: 캐릭터 설명(머리·얼굴…) 또는 배경 설명의 앞부분 */
@@ -744,6 +755,8 @@ aiRoutes.post("/image/:imageId/myroom", requireUser, async (req, res) => {
     }
     commitStarted = true;
     await client.query("COMMIT");
+    // The source ID makes retries safe even when a legacy durable artwork needs these temporary bytes.
+    await removeTempImages(dir, [id], client);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     // Keep the file if the server may have committed before the connection failed.
@@ -754,8 +767,6 @@ aiRoutes.post("/image/:imageId/myroom", requireUser, async (req, res) => {
   } finally {
     client.release();
   }
-  // The source ID makes retries safe even if temporary-file cleanup fails.
-  await Promise.all([removeFile(`${dir}/${id}.png`), removeFile(`${dir}/${id}.json`)]);
   res.status(201).json({ artwork: {
     drawingId: AI_ARTWORK_BASE + Number(row.ai_artwork_id),
     name: row.title, kind: "ai", slug: null, imageKey: row.image_key,

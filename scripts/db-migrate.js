@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { artworkKey, loadFile, saveFile, UPLOAD_DIR } from "../server/storage.js";
+import { artworkKey, readExistingMigrationArtwork, saveFile, UPLOAD_DIR } from "../server/storage.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dbDir = join(root, "database");
@@ -152,7 +152,7 @@ async function runMigration(client, file, sql) {
         WHERE a.image_data IS NOT NULL`);
       for (const row of rows) {
         const key = row.image_key?.trim() ? row.image_key : artworkKey(row.user_id, row.record_id);
-        const previous = await loadFile(key);
+        const previous = await readExistingMigrationArtwork(key);
         if (previous === null) await saveFile(key, row.image_data, { flag: "wx" });
         else if (!previous.equals(row.image_data)) throw new Error(`기존 작품 파일과 DB 바이트가 달라 보존을 위해 중단했어요 (artwork_id=${row.artwork_id}).`);
         await client.query("UPDATE user_artworks SET image_key = $1 WHERE artwork_id = $2", [key, row.artwork_id]);

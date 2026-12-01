@@ -1,7 +1,7 @@
 // 완성 그림 파일 저장소 (서버 폴더). DB에는 이 폴더 안의 경로(user_artworks.image_key)만 저장한다
 // (database/migrations/001_initial.sql 의 원래 설계). 폴더는 .env 의 UPLOAD_DIR, 없으면 프로젝트의 uploads/.
 // 서버(routes/records.js)와 pnpm db:migrate(예전에 DB에 넣었던 그림을 파일로 옮길 때)가 같이 쓴다.
-import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,11 +42,24 @@ export async function listFiles(dirKey) {
 /** 경로를 폴더 안의 실제 파일 위치로. 폴더 밖을 가리키는 경로(../ 등)는 거부한다 */
 function fileFor(key) {
   const file = resolve(UPLOAD_DIR, key);
-  const local = relative(UPLOAD_DIR, file);
-  if (!local || isAbsolute(local) || local === ".." || local.startsWith(".." + sep)) {
+  if (!inside(UPLOAD_DIR, file)) {
     throw new Error(`잘못된 그림 경로: ${key}`);
   }
   return file;
+}
+
+function inside(root, file) {
+  const local = relative(root, file);
+  return local && !isAbsolute(local) && local !== ".." && !local.startsWith(".." + sep);
+}
+
+/** A legacy BYTEA can only be surrendered after its actual replacement file is verified inside the store. */
+export async function readExistingMigrationArtwork(key) {
+  const file = fileFor(key);
+  const [root, actual] = await Promise.all([realPathIfPresent(UPLOAD_DIR), realPathIfPresent(file)]);
+  if (!actual) return null;
+  if (!root || !inside(root, actual)) throw new Error(`작품 이전 경로가 업로드 폴더 밖을 가리켜요: ${key}`);
+  return readFile(actual);
 }
 
 export async function saveFile(key, bytes, options) {
@@ -60,59 +73,125 @@ export async function saveFile(key, bytes, options) {
     if (!(await lstat(directory)).isDirectory()) throw new Error("업로드 폴더의 실제 경로를 확인할 수 없어요.");
   }
   const target = join(directory, relative(dirname(file), file));
-  if (options?.flag !== "wx") {
-    const existing = await lstat(target).catch((err) => { if (err.code !== "ENOENT") throw err; });
-    if (existing && !existing.isFile()) throw new Error("업로드 위치에 일반 파일이 아닌 항목이 있어요.");
+  if (options?.flag === "wx") {
+    // Publish only complete bytes. A hard link is an atomic, same-volume, no-overwrite move into visibility.
+    const staging = await mkdtemp(join(directory, ".doroland-file-"));
+    const temporary = join(staging, "content");
+    try {
+      await writeFile(temporary, bytes, { ...options, flush: true });
+      await link(temporary, target);
+    } finally {
+      try {
+        await rm(temporary, { force: true });
+        await rmdir(staging);
+      } catch (err) {
+        console.warn("[storage] 임시 쓰기 파일 정리를 보류했어요:", err.code);
+      }
+    }
+    return;
   }
+  const existing = await lstat(target).catch((err) => { if (err.code !== "ENOENT") throw err; });
+  if (existing && !existing.isFile()) throw new Error("업로드 위치에 일반 파일이 아닌 항목이 있어요.");
   await writeFile(target, bytes, options);
 }
 
-function samePath(left, right) {
-  return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+function pathIdentity(path) {
+  return process.platform === "win32" ? path.toLowerCase() : path;
 }
+
+function samePath(left, right) {
+  return pathIdentity(left) === pathIdentity(right);
+}
+
+async function artworkReferenceKeys(client, aiTable) {
+  const { rows } = await client.query(
+    `SELECT DISTINCT image_key FROM user_artworks
+     ${aiTable ? "UNION SELECT image_key FROM user_ai_artworks" : ""}`,
+  );
+  return new Set(rows.map((row) => row.image_key));
+}
+
+async function artworkReferencePaths(keys) {
+  const paths = new Set();
+  for (const key of keys) {
+    // artworkUrl sends the key unescaped. The browser parses it and Express decodes the pathname.
+    const publicPath = new URL("/uploads/" + key, "http://localhost").pathname;
+    if (!publicPath.startsWith("/uploads/")) throw new Error("그림 URL이 업로드 폴더 밖을 가리켜요.");
+    const publicKey = decodeURIComponent(publicPath.slice("/uploads/".length));
+    for (const variant of [key, publicKey]) {
+      const path = fileFor(variant);
+      if (process.platform === "win32" && relative(UPLOAD_DIR, path).includes(":")) {
+        throw new Error("Windows 파일 경로의 대체 데이터 스트림을 확인할 수 없어요.");
+      }
+      paths.add(path);
+    }
+  }
+  const resolved = new Set([...paths].map(pathIdentity));
+  const files = new Set();
+  const names = [...paths];
+  for (let index = 0; index < names.length; index += 32) {
+    await Promise.all(names.slice(index, index + 32).map(async (name) => {
+      const real = await realPathIfPresent(name);
+      if (!real) return;
+      resolved.add(pathIdentity(real));
+      const info = await stat(real, { bigint: true }).catch((err) => { if (err.code !== "ENOENT") throw err; });
+      if (info?.isFile()) {
+        if (!info.ino) throw new Error("참조 파일의 식별자를 확인할 수 없어요.");
+        files.add(`${info.dev}:${info.ino}`);
+      }
+    }));
+  }
+  return { resolved, files };
+}
+
+const realPathIfPresent = (path) => realpath(path).catch((err) => {
+  if (err.code !== "ENOENT") throw err;
+});
 
 /** Best-effort cleanup. Keep the bytes if any path or live reference is ambiguous. */
 export async function removeUnreferencedArtworks(client, keys) {
-  if (!keys.length) return;
+  const removed = new Set();
+  if (!keys.length) return removed;
+  let guarding = false;
   try {
-    await client.query("BEGIN");
-    await client.query("SET LOCAL lock_timeout = '250ms'");
     const { rows: [schema] } = await client.query("SELECT to_regclass('public.user_ai_artworks') AS ai");
-    // Hold off inserts/updates until after unlink, including legacy references from other users.
+    const snapshot = await artworkReferenceKeys(client, schema.ai);
+    const [root, referenced] = await Promise.all([realpath(UPLOAD_DIR), artworkReferencePaths(snapshot)]);
+    const candidates = keys.map((key) => ({ key, path: fileFor(key) }))
+      .filter(({ path }) => !referenced.resolved.has(pathIdentity(path)));
+    if (!candidates.length) return removed;
+
+    // Resolve references before locking so file I/O for a large library never blocks artwork writes.
+    // Then prevent new references until unlink and discard the proof if the set grew in the meantime.
+    await client.query("BEGIN");
+    guarding = true;
+    await client.query("SET LOCAL lock_timeout = '250ms'");
     const tables = schema.ai ? "user_artworks, user_ai_artworks" : "user_artworks";
     await client.query(`LOCK TABLE ${tables} IN SHARE MODE`);
-    const root = await realpath(UPLOAD_DIR);
-    const { rows } = await client.query(
-      `SELECT image_key FROM user_artworks
-       ${schema.ai ? "UNION ALL SELECT image_key FROM user_ai_artworks" : ""} LIMIT 1001`,
-    );
-    // A request must not turn into an unbounded filesystem scan. A separate audit can reclaim leftovers.
-    if (rows.length <= 1000) {
-      const referenced = [];
-      for (const { image_key: key } of rows) {
-        const path = fileFor(key);
-        if (process.platform === "win32" && relative(UPLOAD_DIR, path).includes(":")) {
-          throw new Error("Windows 파일 경로의 대체 데이터 스트림을 확인할 수 없어요.");
-        }
-        const real = await realpath(path).catch((err) => { if (err.code !== "ENOENT") throw err; });
-        referenced.push({ path, real });
+    const current = await artworkReferenceKeys(client, schema.ai);
+    if ([...current].some((key) => !snapshot.has(key))) {
+      console.warn("[storage] 참조가 변경되어 작품 파일 정리를 보류했어요.");
+      return removed;
+    }
+    for (const { key, path } of candidates) {
+      const real = await realPathIfPresent(path);
+      if (!real) {
+        removed.add(key);
+        continue;
       }
-      for (const key of keys) {
-        const path = fileFor(key);
-        const real = await realpath(path).catch((err) => { if (err.code !== "ENOENT") throw err; });
-        if (!real || !samePath(real, join(root, relative(UPLOAD_DIR, path)))) continue;
-        const info = await lstat(real);
-        if (!info.isFile() || info.nlink !== 1) continue;
-        if (referenced.some((ref) => samePath(path, ref.path) || (ref.real && samePath(real, ref.real)))) continue;
-        await rm(path, { force: true });
-      }
+      if (!samePath(real, join(root, relative(UPLOAD_DIR, path))) || referenced.resolved.has(pathIdentity(real))) continue;
+      const info = await lstat(real, { bigint: true });
+      if (!info.isFile() || info.nlink !== 1n || !info.ino || referenced.files.has(`${info.dev}:${info.ino}`)) continue;
+      await rm(path, { force: true });
+      removed.add(key);
     }
   } catch (err) {
     console.warn(`[storage] 작품 파일 정리를 보류했어요: ${err.message}`);
   } finally {
     // The transaction only guards the filesystem operation; it makes no DB changes.
-    await client.query("ROLLBACK").catch(() => {});
+    if (guarding) await client.query("ROLLBACK").catch(() => {});
   }
+  return removed;
 }
 
 /** DB 행만 남고 이미지가 사라진 작품은 새로 전시할 수 없다. 경로는 기존 저장소 범위로 제한한다. */

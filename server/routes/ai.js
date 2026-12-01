@@ -145,7 +145,7 @@ const walletRoute = (cost) => async (req, res) => {
  *   3. 만들기 (run). 실패하면(예상 못 한 오류 포함) 낸 셀을 돌려준다
  * 응답: 성공 { image, cells(남은 셀), cost } / 실패 { error, cells? }
  */
-async function paidGeneration(req, res, { checkText, check, blockedMessage, rateKey, cost, run, extra }) {
+async function paidGeneration(req, res, { operation, checkText, check, blockedMessage, rateKey, cost, run, extra }) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) return res.status(503).json({ error: "AI 그림을 쓰려면 서버 .env 에 OPENAI_API_KEY 를 넣어 주세요." });
   // 1분 횟수: 그림 만들기(밑그림·연습실)는 함께, 조언은 따로 센다 (rateKey)
@@ -167,10 +167,12 @@ async function paidGeneration(req, res, { checkText, check, blockedMessage, rate
     return res.status(400).json({ error: blockedMessage ?? "이 내용으로는 그림을 만들 수 없어요. 다른 말로 적어 주세요.", code: "blocked" });
   }
 
+  const requestKey = randomUUID();
   let paid;
   try {
-    paid = await pool.query("UPDATE users SET cells = cells - $2 WHERE user_id = $1 AND cells >= $2 RETURNING cells", [req.userId, cost]);
+    paid = await pool.query("SELECT balance FROM begin_ai_cell_job($1, $2, $3, $4)", [requestKey, req.userId, operation, cost]);
   } catch (err) {
+    console.error("[ai] 셀 차감 결과를 확인하지 못했어요:", requestKey, err.code);
     releaseRate();
     throw err;
   }
@@ -189,17 +191,39 @@ async function paidGeneration(req, res, { checkText, check, blockedMessage, rate
   }
   if (result.error) {
     releaseRate();
-    const refund = await pool.query("UPDATE users SET cells = cells + $2 WHERE user_id = $1 RETURNING cells", [req.userId, cost]);
+    const cells = await settlePaidGeneration(requestKey, false);
     // plain: 안내 문구를 그대로 보여 준다 (예: 조언 모델이 부적절한 그림이라고 판단했을 때)
     const error = result.plain ? result.error : `${result.error} (셀은 돌려드렸어요)`;
-    return res.status(result.status).json({ error, code: result.code, cells: refund.rows[0]?.cells });
+    return res.status(result.status).json({ error, code: result.code, cells });
   }
+  // Keep the established success response if the result is already available and settlement is temporarily unavailable.
+  await settlePaidGeneration(requestKey, true).catch(() => {});
   // 덧붙일 값을 못 만들어도(보관 실패 등) 그림은 돌려준다 (셀은 이미 그림 값으로 냈다)
   const more = await Promise.resolve(extra?.(result)).catch((err) => {
     console.error("[ai] 그림 보관 실패:", err.message);
     return {};
   });
-  res.json({ ...result, cells: paid.rows[0].cells, cost, ...(more ?? {}) });
+  res.json({ ...result, cells: paid.rows[0].balance, cost, ...(more ?? {}) });
+}
+
+async function settlePaidGeneration(requestKey, succeeded) {
+  const update = () => pool.query("SELECT finish_ai_cell_job($1, $2) AS cells", [requestKey, succeeded]);
+  try {
+    const { rows } = await update();
+    return rows[0].cells;
+  } catch (error) {
+    // A connection failure can hide a commit. The database accepts replay of the same outcome.
+    if (["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "57P01", "08006", "40001", "40P01"].includes(error.code)) {
+      try {
+        const { rows } = await update();
+        return rows[0].cells;
+      } catch (retryError) {
+        error = retryError;
+      }
+    }
+    console.error("[ai] 셀 처리 재확인이 필요해요:", { requestKey, succeeded, code: error.code });
+    throw error;
+  }
 }
 
 const readText = (value, max, emptyMessage) => {
@@ -215,6 +239,7 @@ aiRoutes.get("/sketch", requireUser, walletRoute(sketchCost));
 aiRoutes.post("/sketch", requireUser, async (req, res) => {
   const subject = readText(req.body?.prompt, MAX_PROMPT, "무엇을 그릴지 적어 주세요.");
   await paidGeneration(req, res, {
+    operation: "sketch",
     checkText: subject,
     cost: sketchCost(),
     run: async (key) => {
@@ -304,6 +329,7 @@ aiRoutes.post("/image", requireUser, async (req, res) => {
   const prompt = readText(req.body?.prompt, MAX_FREE_PROMPT);
   if (prompt) {
     await paidGeneration(req, res, {
+      operation: "image",
       checkText: prompt,
       cost: imageCost(),
       extra: async (result) => ({ imageId: await keepImage(req.userId, result.image, artworkTitle(prompt, null)) }),
@@ -341,6 +367,7 @@ aiRoutes.post("/image", requireUser, async (req, res) => {
   // 아이가 쓴 칸을 모두 검사한다 ("빼고 싶은 것"은 "피 없이"처럼 좋은 뜻으로 적어도 막히기 쉬워 빼고 검사한다)
   const written = [background, ...(character ? [...CHARACTER_PARTS.map(([key]) => character[key]), character.pose] : [])].filter(Boolean).join("\n");
   await paidGeneration(req, res, {
+    operation: "image",
     checkText: written,
     cost: imageCost(),
     // 마이룸에 추가할 수 있게 만든 그림을 잠시 보관하고 그 번호를 준다
@@ -539,6 +566,7 @@ aiRoutes.post("/advice", requireUser, async (req, res) => {
   }
   const title = readText(req.body?.title, 20);
   await paidGeneration(req, res, {
+    operation: "advice",
     rateKey: "advice",
     check: (key) => moderateImage(key, image),
     blockedMessage: UNSAFE_MESSAGE,
@@ -569,8 +597,14 @@ async function keepImage(userId, image, title) {
     }
   }
   const id = randomUUID();
-  await saveFile(`${dir}/${id}.png`, Buffer.from(image.slice(image.indexOf(",") + 1), "base64"));
-  await saveFile(`${dir}/${id}.json`, JSON.stringify({ title }));
+  const metadata = `${dir}/${id}.json`;
+  await saveFile(metadata, JSON.stringify({ title }), { flag: "wx" });
+  try {
+    await saveFile(`${dir}/${id}.png`, Buffer.from(image.slice(image.indexOf(",") + 1), "base64"), { flag: "wx" });
+  } catch (error) {
+    await removeFile(metadata);
+    throw error;
+  }
   return id;
 }
 

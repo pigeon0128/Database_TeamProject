@@ -22,7 +22,7 @@ const gradeMigrations = ["024_user_grade.sql", "025_grade_leaderboard_view.sql"]
 const pendingFrom023 = ["024_dinosaur_catalog_expansion.sql", gradeMigrations[0],
   "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql",
   "028_dinosaur_tip_consistency.sql", "029_common_drawing_queries.sql", "030_story_catalog_and_drafts.sql",
-  "031_gallery_and_relational_myroom.sql"];
+  "031_gallery_and_relational_myroom.sql", "032_cell_transactions.sql"];
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
 const imageBytes = Buffer.from(image.split(",")[1], "base64");
 
@@ -118,8 +118,11 @@ test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, a
     UPLOAD_DIR: uploadDirectory,
     SESSION_SECRET: randomUUID() + randomUUID(),
     API_PORT: port,
+    OPENAI_API_KEY: "fixture-not-a-provider-key",
+    DOROLAND_TEST_AI_PNG: imageBytes.toString("base64"),
   };
-  api = spawn(process.execPath, ["server/index.js"], { cwd: root, env, stdio: ["ignore", "pipe", "inherit"] });
+  api = spawn(process.execPath, ["--import", "./database/tests/mock-ai.mjs", "server/index.js"],
+    { cwd: root, env, stdio: ["ignore", "pipe", "inherit"] });
   apiExit = once(api, "exit");
   await waitForApi(base, api, port);
 
@@ -428,6 +431,76 @@ test("023 to latest migration, query and HTTP contracts", { timeout: 90_000 }, a
     assert.ok((await request("/api/myroom/artworks")).artworks.some((item) =>
       item.drawingId === AI_ARTWORK_BASE + Number(legacy.ai_artwork_id)));
   });
+
+  await t.test("brush charge and AI debit, success or retryable refund stay consistent with the wallet", async () => {
+    const first = await request("/api/brushes");
+    const brush = first.brushes.find((item) => !item.owned);
+    const purchase = () => fetch(base + "/api/brushes/" + brush.slug + "/purchase", { method: "POST", headers: { Cookie: cookie } });
+    assert.deepEqual((await Promise.all([purchase(), purchase()])).map((r) => r.status).sort(), [201, 400]);
+    const purchased = await request("/api/brushes");
+    assert.equal(purchased.cells, first.cells - brush.price);
+    assert.deepEqual((await db.query(
+      "SELECT purchased_price FROM user_brushes WHERE user_id = $1 AND brush_id = $2", [userId, brush.id],
+    )).rows, [{ purchased_price: brush.price }]);
+    const wallet = await request("/api/ai/image");
+    const success = await request("/api/ai/image", { body: { prompt: "fixture generation success" } });
+    assert.equal(success.cost, wallet.cost);
+    assert.equal(success.cells, wallet.cells - wallet.cost);
+    assert.equal(success.image, image);
+    assert.match(success.imageId, /^[0-9a-f-]{36}$/);
+    await db.query(`
+      CREATE SEQUENCE refund_retry_fixture;
+      CREATE FUNCTION fail_refund_once_fixture() RETURNS trigger LANGUAGE plpgsql AS $fn$
+      BEGIN
+        IF NEW.transaction_type = 'ai_refund' AND nextval('refund_retry_fixture') = 1 THEN
+          RAISE serialization_failure USING MESSAGE = 'fixture retryable refund failure';
+        END IF;
+        RETURN NEW;
+      END $fn$;
+      CREATE TRIGGER fail_refund_once_fixture BEFORE INSERT ON cell_transactions
+      FOR EACH ROW EXECUTE FUNCTION fail_refund_once_fixture()`);
+    const failure = await request("/api/ai/image", { status: 502, body: { prompt: "fixture generation failure" } });
+    assert.equal(failure.cells, success.cells);
+    assert.match(failure.error, /셀은 돌려드렸어요/);
+    await db.query("DROP TRIGGER fail_refund_once_fixture ON cell_transactions");
+    const { rows: jobs } = await db.query(`
+      SELECT j.request_key, j.status, debit.delta, refund.delta AS refunded
+      FROM ai_cell_jobs j JOIN cell_transactions debit ON debit.transaction_id = j.debit_transaction_id
+      LEFT JOIN cell_transactions refund ON refund.transaction_id = j.refund_transaction_id
+      WHERE debit.user_id = $1 ORDER BY debit.transaction_id`, [userId]);
+    assert.deepEqual(jobs.map(({ status, delta, refunded }) => [status, delta, refunded]), [
+      ["succeeded", -wallet.cost, null], ["refunded", -wallet.cost, wallet.cost],
+    ]);
+    const replay = () => db.query("SELECT finish_ai_cell_job($1, false) AS cells", [jobs[1].request_key]);
+    assert.equal((await replay()).rows[0].cells, success.cells);
+    await assert.rejects(db.query("SELECT * FROM begin_ai_cell_job($1, $2, 'image', $3)", [
+      jobs[1].request_key, userId, wallet.cost,
+    ]), { code: "23505" });
+    const { rows: [balance] } = await db.query(`
+      SELECT u.cells, sum(tx.delta)::integer AS ledger, count(*) FILTER (WHERE tx.transaction_type = 'ai_refund')::integer AS refunds
+      FROM users u JOIN cell_transactions tx USING (user_id) WHERE u.user_id = $1 GROUP BY u.user_id`, [userId]);
+    assert.deepEqual(balance, { cells: success.cells, ledger: success.cells, refunds: 1 });
+
+    await db.query(`
+      CREATE FUNCTION fail_refund_fixture() RETURNS trigger LANGUAGE plpgsql AS $fn$
+      BEGIN
+        IF NEW.transaction_type = 'ai_refund' THEN RAISE check_violation USING MESSAGE = 'fixture unavailable refund'; END IF;
+        RETURN NEW;
+      END $fn$;
+      CREATE TRIGGER fail_refund_fixture BEFORE INSERT ON cell_transactions
+      FOR EACH ROW EXECUTE FUNCTION fail_refund_fixture()`);
+    const refundUnavailable = await request("/api/ai/image", { status: 500, body: { prompt: "fixture generation failure" } });
+    assert.deepEqual(refundUnavailable, { error: "서버 오류가 발생했어요." });
+    const { rows: [pending] } = await db.query(`
+      SELECT j.request_key, debit.user_id, j.refund_transaction_id
+      FROM ai_cell_jobs j JOIN cell_transactions debit ON debit.transaction_id = j.debit_transaction_id
+      WHERE j.status = 'pending'`);
+    assert.equal(Number(pending.user_id), userId);
+    assert.equal(pending.refund_transaction_id, null);
+    assert.equal((await request("/api/ai/image")).cells, success.cells - wallet.cost);
+    await db.query("DROP TRIGGER fail_refund_fixture ON cell_transactions");
+    assert.equal((await db.query("SELECT finish_ai_cell_job($1, false) AS cells", [pending.request_key])).rows[0].cells, success.cells);
+  });
 });
 
 async function migrationFixture(t) {
@@ -711,13 +784,25 @@ test("027 room upgrade round-trips all layout data and enforces ownership across
   const beforeRooms = await roomRows("user_myrooms");
   const relations = ["users", "play_records", "user_artworks", "user_ai_artworks", "user_stored_objects",
     "drawing_drafts", "user_settings", "user_brushes"];
-  const snapshot = () => Promise.all(relations.map(async (relation) => (
-    await db.query("SELECT to_jsonb(r)::text AS row FROM " + relation + " r ORDER BY 1")
-  ).rows));
+  const snapshot = async () => {
+    const result = [];
+    for (const relation of relations) {
+      const { rows } = await db.query("SELECT (to_jsonb(r) - 'purchased_price')::text AS row FROM " + relation + " r ORDER BY 1");
+      result.push(rows);
+    }
+    return result;
+  };
   const before = await snapshot();
   await migrate();
   assert.deepEqual(await roomRows("v_myroom_state"), beforeRooms);
   assert.deepEqual(await snapshot(), before);
+  assert.equal((await db.query("SELECT purchased_price FROM user_brushes")).rows[0].purchased_price, null);
+  assert.deepEqual((await db.query(
+    "SELECT user_id, delta, transaction_type FROM cell_transactions ORDER BY user_id",
+  )).rows, [
+    { user_id: owner.user_id, delta: 37, transaction_type: "opening_balance" },
+    { user_id: other.user_id, delta: 549, transaction_type: "opening_balance" },
+  ]);
   for (const key of files) assert.deepEqual(await readFile(join(uploadDirectory, key)), imageBytes);
   assert.deepEqual((await db.query(
     "SELECT user_id, layout FROM myroom_legacy_layouts ORDER BY user_id",

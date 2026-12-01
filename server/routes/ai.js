@@ -635,9 +635,14 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
   try {
     await client.query("BEGIN");
     await client.query("SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE", [req.userId]);
-    const room = await client.query("SELECT layout FROM user_myrooms WHERE user_id = $1", [req.userId]);
-    const hung = (room.rows[0]?.layout?.objects ?? []).some((o) => o?.artworkDrawingId === drawingId);
-    if (hung) {
+    const hung = await client.query(
+      `SELECT 1 FROM myroom_placements WHERE user_id = $1 AND ai_artwork_id = $2
+       UNION ALL SELECT 1 FROM myroom_legacy_layouts
+       WHERE user_id = $1 AND layout->'objects' @> jsonb_build_array(jsonb_build_object('artworkDrawingId', $3::bigint))
+       LIMIT 1`,
+      [req.userId, aiArtworkId, drawingId],
+    );
+    if (hung.rowCount) {
       await client.query("ROLLBACK");
       return res.status(409).json({ error: "저장된 방의 액자에 걸려 있어요. 액자의 그림을 바꾸고 저장한 뒤 지워 주세요." });
     }

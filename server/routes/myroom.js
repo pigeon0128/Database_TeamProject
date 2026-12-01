@@ -13,58 +13,27 @@ import {
 
 const MAX_STORED_OBJECTS = 50
 
-// /api/collection과 같은 대표 작품 규칙: 이미지가 저장된 내 완료 기록 중 점수↓ 시간↑ 완료시각↑ ID↑.
-// creature_profiles는 분류에만 사용한다. 없는 장면은 기존 /api/drawings와 같이 story다.
+// Gallery rows carry typed IDs internally. Only the existing wire format uses the AI offset.
 async function roomArtworks(client, userId, ids = null) {
-  const { rows } = await client.query(
-    `SELECT d.drawing_id, d.title, c.slug, a.image_key,
-            CASE WHEN c.drawing_id IS NULL THEN 'story' ELSE 'creature' END AS kind
-       FROM v_best_saved_artworks a JOIN drawings d ON d.drawing_id = a.drawing_id
-       LEFT JOIN creature_profiles c ON c.drawing_id = d.drawing_id
-      WHERE a.user_id = $1 AND ($2::bigint[] IS NULL OR a.drawing_id = ANY($2::bigint[]))
-      ORDER BY d.chapter_id, d.drawing_order, d.drawing_id`,
-    [userId, ids],
-  )
-  const available = await Promise.all(
-    rows.map((r) => artworkFileExists(r.image_key)),
-  )
-  const drawings = rows
-    .filter((_, i) => available[i])
-    .map((r) => ({
-      drawingId: Number(r.drawing_id),
-      name: r.title,
-      kind: r.kind,
-      slug: r.slug,
-      imageKey: r.image_key,
-    }))
-  return [...drawings, ...(await roomAiArtworks(client, userId, ids))]
-}
-
-// AI 그림 연습실에서 "마이룸에 추가"한 그림 (DB user_ai_artworks, migrations/026).
-// 작품 번호는 AI_ARTWORK_BASE + ai_artwork_id 라 장면 번호와 겹치지 않는다. 표가 아직 없으면(마이그레이션 전) 빈 목록.
-async function roomAiArtworks(client, userId, ids) {
+  const drawingIds = ids?.filter((id) => id < AI_ARTWORK_BASE) ?? null
   const aiIds = ids?.filter((id) => id > AI_ARTWORK_BASE).map((id) => id - AI_ARTWORK_BASE) ?? null
-  if (aiIds && !aiIds.length) return []
-  let rows
-  try {
-    ;({ rows } = await client.query(
-      `SELECT ai_artwork_id, title, image_key FROM user_ai_artworks
-        WHERE user_id = $1 AND ($2::bigint[] IS NULL OR ai_artwork_id = ANY($2::bigint[]))
-        ORDER BY ai_artwork_id`,
-      [userId, aiIds],
-    ))
-  } catch (err) {
-    if (err.code === "42P01") return []
-    throw err
-  }
+  const { rows } = await client.query(
+    `SELECT drawing_id, ai_artwork_id, title, slug, image_key, kind FROM v_gallery_artworks
+      WHERE user_id = $1 AND (
+        ($2::bigint[] IS NULL OR drawing_id = ANY($2::bigint[]))
+        OR ai_artwork_id = ANY($3::bigint[])
+      )
+      ORDER BY (ai_artwork_id IS NOT NULL), chapter_id, drawing_order, drawing_id, ai_artwork_id`,
+    [userId, drawingIds, aiIds],
+  )
   const available = await Promise.all(rows.map((r) => artworkFileExists(r.image_key)))
   return rows
     .filter((_, i) => available[i])
     .map((r) => ({
-      drawingId: AI_ARTWORK_BASE + Number(r.ai_artwork_id),
+      drawingId: r.ai_artwork_id === null ? Number(r.drawing_id) : AI_ARTWORK_BASE + Number(r.ai_artwork_id),
       name: r.title,
-      kind: "ai",
-      slug: null,
+      kind: r.kind,
+      slug: r.slug,
       imageKey: r.image_key,
     }))
 }
@@ -97,7 +66,7 @@ export const myroomRoutes = Router()
 myroomRoutes.use(requireUser)
 myroomRoutes.get("/", async (req, res) => {
   const { rows } = await pool.query(
-    "SELECT * FROM user_myrooms WHERE user_id = $1",
+    "SELECT revision, layout, updated_at FROM v_myroom_state WHERE user_id = $1",
     [req.userId],
   )
   res.json(state(rows[0]))
@@ -140,8 +109,10 @@ myroomRoutes.delete("/storage/:id", async (req, res) => {
       req.userId,
     ])
     const { rows: placed } = await client.query(
-      `SELECT 1 FROM user_myrooms
-       WHERE user_id = $1 AND layout->'objects' @> jsonb_build_array(jsonb_build_object('storedObjectId', $2::bigint))`,
+      `SELECT 1 FROM myroom_placements WHERE user_id = $1 AND stored_object_id = $2
+       UNION ALL SELECT 1 FROM myroom_legacy_layouts
+       WHERE user_id = $1 AND layout->'objects' @> jsonb_build_array(jsonb_build_object('storedObjectId', $2::bigint))
+       LIMIT 1`,
       [req.userId, req.params.id],
     )
     if (placed.length) {
@@ -260,18 +231,23 @@ myroomRoutes.put("/", async (req, res) => {
       "INSERT INTO user_myrooms (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
       [req.userId],
     )
-    const { rows } = await client.query(
-      `UPDATE user_myrooms SET layout = $2, revision = revision + 1, updated_at = NOW()
-       WHERE user_id = $1 AND revision = $3 RETURNING *`,
-      [req.userId, JSON.stringify(layout), expected],
+    const { rowCount } = await client.query(
+      `UPDATE user_myrooms SET revision = revision + 1, updated_at = NOW()
+       WHERE user_id = $1 AND revision = $2`,
+      [req.userId, expected],
     )
-    if (!rows.length) {
+    if (!rowCount) {
       await client.query("ROLLBACK")
       return res.status(409).json({
         error:
           "다른 화면에서 방이 변경됐어요. 내 배치를 보관한 채 저장된 방을 확인해 주세요.",
       })
     }
+    await client.query("SELECT set_myroom_placements($1, $2)", [req.userId, JSON.stringify(layout)])
+    const { rows } = await client.query(
+      "SELECT revision, layout, updated_at FROM v_myroom_state WHERE user_id = $1",
+      [req.userId],
+    )
     await client.query("COMMIT")
     res.json(state(rows[0]))
   } catch (error) {

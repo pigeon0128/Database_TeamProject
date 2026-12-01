@@ -21,7 +21,8 @@ const legacyMigration = "023_brush_price_100.sql";
 const gradeMigrations = ["024_user_grade.sql", "025_grade_leaderboard_view.sql"];
 const pendingFrom023 = ["024_dinosaur_catalog_expansion.sql", gradeMigrations[0],
   "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql",
-  "028_dinosaur_tip_consistency.sql", "029_common_drawing_queries.sql", "030_story_catalog_and_drafts.sql"];
+  "028_dinosaur_tip_consistency.sql", "029_common_drawing_queries.sql", "030_story_catalog_and_drafts.sql",
+  "031_gallery_and_relational_myroom.sql"];
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
 const imageBytes = Buffer.from(image.split(",")[1], "base64");
 
@@ -657,6 +658,95 @@ test("reserved catalog ID collision leaves the original row and the new migratio
   assert.deepEqual(await snapshot(), before);
   assert.equal((await db.query("SELECT 1 FROM schema_migrations WHERE filename LIKE '030_%'")).rowCount, 0);
   assert.equal((await db.query("SELECT to_regclass('drawing_targets') AS targets")).rows[0].targets, null);
+});
+
+test("027 room upgrade round-trips all layout data and enforces ownership across representative artwork changes", { timeout: 65_000 }, async (t) => {
+  const { db, migrate, create, uploadDirectory } = await migrationFixture(t);
+  await create();
+  await applyBaseline(db);
+  for (const filename of pendingFrom023.slice(0, 6)) {
+    await db.query(await read("database/migrations/" + filename));
+    await db.query("INSERT INTO schema_migrations(filename) VALUES ($1)", [filename]);
+  }
+  const { rows: [owner, other] } = await db.query(
+    "INSERT INTO users(nickname, cells, grade) VALUES ('room owner', 37, 6), ('room other', 549, NULL) RETURNING user_id",
+  );
+  const { rows: [regular] } = await db.query(`
+    INSERT INTO play_records(user_id, drawing_id, similarity_score, duration_ms)
+    VALUES ($1, 2, 82, 4000) RETURNING record_id`, [owner.user_id]);
+  const { rows: [ai] } = await db.query(`
+    INSERT INTO user_ai_artworks(user_id, title, image_key) VALUES ($1, 'Legacy AI', 'ai-artworks/legacy.png')
+    RETURNING ai_artwork_id, image_key`, [owner.user_id]);
+  const { rows: [stored] } = await db.query(`
+    INSERT INTO user_stored_objects(user_id, name, source_model, thumbnail, spec)
+    VALUES ($1, 'Stored object', 'cube', 'fixture', '{"v":1,"parts":[{"color":"#abcde0","localPosition":[1,0,2]}]}')
+    RETURNING object_id`, [owner.user_id]);
+  await db.query("INSERT INTO user_artworks(record_id, image_key) VALUES ($1, 'artworks/legacy.png')", [regular.record_id]);
+  await db.query("INSERT INTO drawing_drafts(user_id,draft_key,strokes,name) VALUES ($1,'character','[{\"points\":[[1,2]]}]','name')", [owner.user_id]);
+  await db.query("INSERT INTO user_settings(user_id) VALUES ($1)", [owner.user_id]);
+  const brush = (await db.query("SELECT brush_id FROM special_brushes ORDER BY brush_id LIMIT 1")).rows[0];
+  await db.query("INSERT INTO user_brushes (user_id,brush_id) VALUES ($1,$2)", [owner.user_id, brush.brush_id]);
+
+  const files = ["artworks/legacy.png", ai.image_key];
+  for (const key of files) {
+    await mkdir(join(uploadDirectory, key.split("/")[0]), { recursive: true });
+    await writeFile(join(uploadDirectory, key), imageBytes);
+  }
+  const frame = (id, x, artworkDrawingId) => ({
+    id, type: "frame", wall: "back", position: { x, y: 2.5, z: 11.88 }, rotation: 0, scale: 1, artworkDrawingId,
+  });
+  const layout = { objects: [
+    frame("second-id", -4, 2),
+    { id: "first-id", type: "colored", position: { x: 2.125, y: 0, z: -3.75 },
+      rotation: Math.PI / 2, scale: 1.5, storedObjectId: Number(stored.object_id) },
+    frame("ai-id", 3, AI_ARTWORK_BASE + Number(ai.ai_artwork_id)),
+  ] };
+  const legacy = { objects: [frame("missing", 0, 99999)], previousProperty: "retained" };
+  await db.query(`INSERT INTO user_myrooms(user_id, revision, layout, updated_at)
+    VALUES ($1, 7, $3, '2026-11-25 11:12:13+09'), ($2, 2, $4, '2026-11-26 14:15:16+09')`,
+  [owner.user_id, other.user_id, JSON.stringify(layout), JSON.stringify(legacy)]);
+  const roomRows = async (relation) => (await db.query(
+    "SELECT user_id, revision, updated_at::text, layout::text FROM " + relation + " ORDER BY user_id",
+  )).rows;
+  const beforeRooms = await roomRows("user_myrooms");
+  const relations = ["users", "play_records", "user_artworks", "user_ai_artworks", "user_stored_objects",
+    "drawing_drafts", "user_settings", "user_brushes"];
+  const snapshot = () => Promise.all(relations.map(async (relation) => (
+    await db.query("SELECT to_jsonb(r)::text AS row FROM " + relation + " r ORDER BY 1")
+  ).rows));
+  const before = await snapshot();
+  await migrate();
+  assert.deepEqual(await roomRows("v_myroom_state"), beforeRooms);
+  assert.deepEqual(await snapshot(), before);
+  for (const key of files) assert.deepEqual(await readFile(join(uploadDirectory, key)), imageBytes);
+  assert.deepEqual((await db.query(
+    "SELECT user_id, layout FROM myroom_legacy_layouts ORDER BY user_id",
+  )).rows, [{ user_id: other.user_id, layout: legacy }]);
+  assert.deepEqual((await db.query(
+    "SELECT placement_id FROM myroom_placements WHERE user_id = $1 ORDER BY position_order", [owner.user_id],
+  )).rows.map((r) => r.placement_id), layout.objects.map((o) => o.id));
+  const crossOwner = (kind, value) => db.query(`
+    INSERT INTO myroom_placements(user_id, placement_id, position_order, object_type, x, y, z, rotation, scale,
+      wall, drawing_id, ai_artwork_id, stored_object_id)
+    VALUES ($1, 'foreign', 1, $2, 0, 0, 0, 0, 1, NULL, $3, $4, $5)`,
+  [other.user_id, kind === "stored" ? "colored" : "easel",
+    kind === "regular" ? value : null, kind === "ai" ? value : null, kind === "stored" ? value : null]);
+  await assert.rejects(crossOwner("regular", 2), { code: "23503" });
+  await assert.rejects(crossOwner("ai", ai.ai_artwork_id), { code: "23503" });
+  await assert.rejects(crossOwner("stored", stored.object_id), { code: "23503" });
+  await assert.rejects(db.query("DELETE FROM user_stored_objects WHERE object_id = $1", [stored.object_id]), { code: "23503" });
+  await assert.rejects(db.query("DELETE FROM user_ai_artworks WHERE ai_artwork_id = $1", [ai.ai_artwork_id]), { code: "23503" });
+
+  await db.query("BEGIN");
+  const { rows: [replacement] } = await db.query(`
+    INSERT INTO play_records(user_id,drawing_id,similarity_score,duration_ms)
+    VALUES ($1,2,99,3000) RETURNING record_id`, [owner.user_id]);
+  await db.query("DELETE FROM user_artworks WHERE record_id = $1", [regular.record_id]);
+  await db.query("INSERT INTO user_artworks(record_id,image_key) VALUES ($1,'artworks/replacement.png')", [replacement.record_id]);
+  await db.query("COMMIT");
+  assert.equal((await db.query("SELECT witness_record_id FROM gallery_drawing_exhibits")).rows[0].witness_record_id, replacement.record_id);
+  assert.deepEqual(await roomRows("v_myroom_state"), beforeRooms);
+  assert.equal((await db.query("SELECT image_key FROM v_gallery_artworks WHERE drawing_id = 2")).rows[0].image_key, "artworks/replacement.png");
 });
 
 test("optional demo seed remains usable on a fresh database", { timeout: 65_000 }, async (t) => {

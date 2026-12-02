@@ -24,7 +24,7 @@ import { Router } from "express";
 import { requireUser } from "../auth.js";
 import { pool } from "../db.js";
 import { BadRequest } from "../errors.js";
-import { aiArtworkKey, aiTempDir, listFiles, loadFile, removeFile, saveFile } from "../storage.js";
+import { aiArtworkKey, aiTempDir, listFiles, loadFile, removeFile, removeUnreferencedArtworks, saveFile } from "../storage.js";
 import { AI_ARTWORK_BASE } from "../../shared/myroom.js";
 
 export const aiRoutes = Router();
@@ -145,7 +145,7 @@ const walletRoute = (cost) => async (req, res) => {
  *   3. 만들기 (run). 실패하면(예상 못 한 오류 포함) 낸 셀을 돌려준다
  * 응답: 성공 { image, cells(남은 셀), cost } / 실패 { error, cells? }
  */
-async function paidGeneration(req, res, { checkText, check, blockedMessage, rateKey, cost, run, extra }) {
+async function paidGeneration(req, res, { operation, checkText, check, blockedMessage, rateKey, cost, run, extra }) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) return res.status(503).json({ error: "AI 그림을 쓰려면 서버 .env 에 OPENAI_API_KEY 를 넣어 주세요." });
   // 1분 횟수: 그림 만들기(밑그림·연습실)는 함께, 조언은 따로 센다 (rateKey)
@@ -167,10 +167,12 @@ async function paidGeneration(req, res, { checkText, check, blockedMessage, rate
     return res.status(400).json({ error: blockedMessage ?? "이 내용으로는 그림을 만들 수 없어요. 다른 말로 적어 주세요.", code: "blocked" });
   }
 
+  const requestKey = randomUUID();
   let paid;
   try {
-    paid = await pool.query("UPDATE users SET cells = cells - $2 WHERE user_id = $1 AND cells >= $2 RETURNING cells", [req.userId, cost]);
+    paid = await pool.query("SELECT balance FROM begin_ai_cell_job($1, $2, $3, $4)", [requestKey, req.userId, operation, cost]);
   } catch (err) {
+    console.error("[ai] 셀 차감 결과를 확인하지 못했어요:", requestKey, err.code);
     releaseRate();
     throw err;
   }
@@ -189,17 +191,39 @@ async function paidGeneration(req, res, { checkText, check, blockedMessage, rate
   }
   if (result.error) {
     releaseRate();
-    const refund = await pool.query("UPDATE users SET cells = cells + $2 WHERE user_id = $1 RETURNING cells", [req.userId, cost]);
+    const cells = await settlePaidGeneration(requestKey, false);
     // plain: 안내 문구를 그대로 보여 준다 (예: 조언 모델이 부적절한 그림이라고 판단했을 때)
     const error = result.plain ? result.error : `${result.error} (셀은 돌려드렸어요)`;
-    return res.status(result.status).json({ error, code: result.code, cells: refund.rows[0]?.cells });
+    return res.status(result.status).json({ error, code: result.code, cells });
   }
+  // Keep the established success response if the result is already available and settlement is temporarily unavailable.
+  await settlePaidGeneration(requestKey, true).catch(() => {});
   // 덧붙일 값을 못 만들어도(보관 실패 등) 그림은 돌려준다 (셀은 이미 그림 값으로 냈다)
   const more = await Promise.resolve(extra?.(result)).catch((err) => {
     console.error("[ai] 그림 보관 실패:", err.message);
     return {};
   });
-  res.json({ ...result, cells: paid.rows[0].cells, cost, ...(more ?? {}) });
+  res.json({ ...result, cells: paid.rows[0].balance, cost, ...(more ?? {}) });
+}
+
+async function settlePaidGeneration(requestKey, succeeded) {
+  const update = () => pool.query("SELECT finish_ai_cell_job($1, $2) AS cells", [requestKey, succeeded]);
+  try {
+    const { rows } = await update();
+    return rows[0].cells;
+  } catch (error) {
+    // A connection failure can hide a commit. The database accepts replay of the same outcome.
+    if (["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "57P01", "08006", "40001", "40P01"].includes(error.code)) {
+      try {
+        const { rows } = await update();
+        return rows[0].cells;
+      } catch (retryError) {
+        error = retryError;
+      }
+    }
+    console.error("[ai] 셀 처리 재확인이 필요해요:", { requestKey, succeeded, code: error.code });
+    throw error;
+  }
 }
 
 const readText = (value, max, emptyMessage) => {
@@ -215,6 +239,7 @@ aiRoutes.get("/sketch", requireUser, walletRoute(sketchCost));
 aiRoutes.post("/sketch", requireUser, async (req, res) => {
   const subject = readText(req.body?.prompt, MAX_PROMPT, "무엇을 그릴지 적어 주세요.");
   await paidGeneration(req, res, {
+    operation: "sketch",
     checkText: subject,
     cost: sketchCost(),
     run: async (key) => {
@@ -304,6 +329,7 @@ aiRoutes.post("/image", requireUser, async (req, res) => {
   const prompt = readText(req.body?.prompt, MAX_FREE_PROMPT);
   if (prompt) {
     await paidGeneration(req, res, {
+      operation: "image",
       checkText: prompt,
       cost: imageCost(),
       extra: async (result) => ({ imageId: await keepImage(req.userId, result.image, artworkTitle(prompt, null)) }),
@@ -341,6 +367,7 @@ aiRoutes.post("/image", requireUser, async (req, res) => {
   // 아이가 쓴 칸을 모두 검사한다 ("빼고 싶은 것"은 "피 없이"처럼 좋은 뜻으로 적어도 막히기 쉬워 빼고 검사한다)
   const written = [background, ...(character ? [...CHARACTER_PARTS.map(([key]) => character[key]), character.pose] : [])].filter(Boolean).join("\n");
   await paidGeneration(req, res, {
+    operation: "image",
     checkText: written,
     cost: imageCost(),
     // 마이룸에 추가할 수 있게 만든 그림을 잠시 보관하고 그 번호를 준다
@@ -539,6 +566,7 @@ aiRoutes.post("/advice", requireUser, async (req, res) => {
   }
   const title = readText(req.body?.title, 20);
   await paidGeneration(req, res, {
+    operation: "advice",
     rateKey: "advice",
     check: (key) => moderateImage(key, image),
     blockedMessage: UNSAFE_MESSAGE,
@@ -554,24 +582,41 @@ aiRoutes.post("/advice", requireUser, async (req, res) => {
 const KEEP_MS = 2 * 60 * 60 * 1000;
 /** 사용자 한 명이 보관할 수 있는 그림 수 (오래된 것부터 지운다) */
 const KEEP_PER_USER = 12;
-const IMAGE_ID = /^[0-9a-f-]{36}$/;
+const IMAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 async function keepImage(userId, image, title) {
   const dir = aiTempDir(userId);
   // 오래됐거나 너무 많은 그림부터 지운다
-  const files = (await listFiles(dir)).filter((f) => f.name.endsWith(".png")).sort((a, b) => b.mtime - a.mtime);
+  const files = (await listFiles(dir))
+    .filter((f) => f.name.endsWith(".png") && IMAGE_ID.test(f.name.slice(0, -4)))
+    .sort((a, b) => b.mtime - a.mtime);
   const now = Date.now();
-  for (const [i, f] of files.entries()) {
-    if (i >= KEEP_PER_USER - 1 || now - f.mtime > KEEP_MS) {
-      const id = f.name.slice(0, -4);
-      await removeFile(`${dir}/${id}.png`);
-      await removeFile(`${dir}/${id}.json`);
-    }
-  }
+  const expired = files.filter((f, i) => i >= KEEP_PER_USER - 1 || now - f.mtime > KEEP_MS);
+  await removeTempImages(dir, expired.map((f) => f.name.slice(0, -4)));
   const id = randomUUID();
-  await saveFile(`${dir}/${id}.png`, Buffer.from(image.slice(image.indexOf(",") + 1), "base64"));
-  await saveFile(`${dir}/${id}.json`, JSON.stringify({ title }));
+  const metadata = `${dir}/${id}.json`;
+  await saveFile(metadata, JSON.stringify({ title }), { flag: "wx" });
+  try {
+    await saveFile(`${dir}/${id}.png`, Buffer.from(image.slice(image.indexOf(",") + 1), "base64"), { flag: "wx" });
+  } catch (error) {
+    await removeFile(metadata);
+    throw error;
+  }
   return id;
+}
+
+async function removeTempImages(dir, ids, existingClient) {
+  if (!ids.length) return;
+  let client = existingClient;
+  try {
+    client ??= await pool.connect();
+    const removed = await removeUnreferencedArtworks(client, ids.map((id) => `${dir}/${id}.png`));
+    await Promise.all(ids.filter((id) => removed.has(`${dir}/${id}.png`)).map((id) => removeFile(`${dir}/${id}.json`)));
+  } catch (error) {
+    console.warn("[ai] 임시 그림 정리를 보류했어요:", error.code);
+  } finally {
+    if (!existingClient) client?.release();
+  }
 }
 
 /** 마이룸 작품 목록에 보일 이름: 캐릭터 설명(머리·얼굴…) 또는 배경 설명의 앞부분 */
@@ -635,9 +680,14 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
   try {
     await client.query("BEGIN");
     await client.query("SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE", [req.userId]);
-    const room = await client.query("SELECT layout FROM user_myrooms WHERE user_id = $1", [req.userId]);
-    const hung = (room.rows[0]?.layout?.objects ?? []).some((o) => o?.artworkDrawingId === drawingId);
-    if (hung) {
+    const hung = await client.query(
+      `SELECT 1 FROM myroom_placements WHERE user_id = $1 AND ai_artwork_id = $2
+       UNION ALL SELECT 1 FROM myroom_legacy_layouts
+       WHERE user_id = $1 AND layout->'objects' @> jsonb_build_array(jsonb_build_object('artworkDrawingId', $3::bigint))
+       LIMIT 1`,
+      [req.userId, aiArtworkId, drawingId],
+    );
+    if (hung.rowCount) {
       await client.query("ROLLBACK");
       return res.status(409).json({ error: "저장된 방의 액자에 걸려 있어요. 액자의 그림을 바꾸고 저장한 뒤 지워 주세요." });
     }
@@ -645,9 +695,12 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
       aiArtworkId,
       req.userId,
     ]);
+    // Legacy keys can be shared or point outside the AI artwork namespace.
+    const key = rows[0]?.image_key;
+    if (key === aiArtworkKey(req.userId, aiArtworkId)) imageKey = key;
     await client.query("COMMIT");
     if (!rows.length) return res.status(404).json({ error: "이미 지워진 그림이에요." });
-    imageKey = rows[0].image_key;
+    if (imageKey) await removeUnreferencedArtworks(client, [imageKey]);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     throw err;
@@ -655,47 +708,67 @@ aiRoutes.delete("/artworks/:drawingId", requireUser, async (req, res) => {
     client.release();
   }
   // 파일은 DB 에서 지운 뒤에 지운다 (파일을 못 지워도 목록에서는 사라진다)
-  if (imageKey) await removeFile(imageKey).catch((err) => console.error("[ai] AI 그림 파일 삭제 실패:", err.message));
   res.json({ ok: true });
 });
 
 aiRoutes.post("/image/:imageId/myroom", requireUser, async (req, res) => {
   const id = String(req.params.imageId ?? "");
   const dir = aiTempDir(req.userId);
-  const [bytes, meta, info] = IMAGE_ID.test(id)
-    ? await Promise.all([loadFile(`${dir}/${id}.png`), loadFile(`${dir}/${id}.json`), listFiles(dir)])
-    : [null, null, []];
-  const kept = info.find((f) => f.name === `${id}.png`);
-  if (!bytes || !kept || Date.now() - kept.mtime > KEEP_MS) {
-    throw new BadRequest("이 그림은 마이룸에 추가할 수 있는 시간이 지났어요. 💾 PNG 저장으로 내려받아 주세요.");
-  }
-  let title = "AI 그림";
-  try {
-    title = JSON.parse(String(meta)).title || title;
-  } catch {
-    // 이름 파일이 없으면 기본 이름
-  }
-
+  const unavailable = () => new BadRequest("이 그림은 마이룸에 추가할 수 있는 시간이 지났어요. 💾 PNG 저장으로 내려받아 주세요.");
+  if (!IMAGE_ID.test(id)) throw unavailable();
   const client = await pool.connect();
-  let artwork;
+  let row;
+  let writtenKey;
+  let commitStarted = false;
   try {
     await client.query("BEGIN");
-    // 번호를 먼저 받아 파일 경로를 정하고, 파일을 쓴 뒤 경로를 채운다 (파일을 못 쓰면 행도 남기지 않는다)
-    const { rows } = await client.query("INSERT INTO user_ai_artworks (user_id, title, image_key) VALUES ($1, $2, '') RETURNING ai_artwork_id", [req.userId, title]);
-    const aiArtworkId = rows[0].ai_artwork_id;
-    const key = aiArtworkKey(req.userId, aiArtworkId);
-    await saveFile(key, bytes);
-    await client.query("UPDATE user_ai_artworks SET image_key = $2 WHERE ai_artwork_id = $1", [aiArtworkId, key]);
+    await client.query("SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE", [req.userId]);
+    const existing = await client.query(
+      "SELECT ai_artwork_id, title, image_key FROM user_ai_artworks WHERE user_id = $1 AND source_image_id = $2",
+      [req.userId, id],
+    );
+    row = existing.rows[0];
+    if (!row) {
+      const [bytes, meta, info] = await Promise.all([
+        loadFile(`${dir}/${id}.png`), loadFile(`${dir}/${id}.json`), listFiles(dir),
+      ]);
+      const kept = info.find((f) => f.name === `${id}.png`);
+      if (!bytes?.length || !kept || Date.now() - kept.mtime > KEEP_MS) throw unavailable();
+      let title = "AI 그림";
+      try {
+        const saved = JSON.parse(String(meta))?.title;
+        if (typeof saved === "string" && saved.trim() && saved.length <= MAX_ARTWORK_TITLE) title = saved;
+      } catch {
+        // 이름 파일이 없으면 기본 이름을 쓴다.
+      }
+      const next = await client.query("SELECT nextval(pg_get_serial_sequence('user_ai_artworks', 'ai_artwork_id')) AS id");
+      const aiArtworkId = next.rows[0].id;
+      const key = aiArtworkKey(req.userId, aiArtworkId);
+      const inserted = await client.query(
+        `INSERT INTO user_ai_artworks (ai_artwork_id, user_id, title, image_key, source_image_id)
+         VALUES ($1, $2, $3, $4, $5) RETURNING ai_artwork_id, title, image_key`,
+        [aiArtworkId, req.userId, title, key, id],
+      );
+      row = inserted.rows[0];
+      await saveFile(key, bytes, { flag: "wx" });
+      writtenKey = key;
+    }
+    commitStarted = true;
     await client.query("COMMIT");
-    artwork = { drawingId: AI_ARTWORK_BASE + Number(aiArtworkId), name: title, kind: "ai", slug: null, imageKey: key };
+    // The source ID makes retries safe even when a legacy durable artwork needs these temporary bytes.
+    await removeTempImages(dir, [id], client);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
+    // Keep the file if the server may have committed before the connection failed.
+    if (writtenKey && (!commitStarted || ["23514", "23505", "23503", "40001", "40P01"].includes(err.code))) {
+      await removeUnreferencedArtworks(client, [writtenKey]);
+    }
     throw err;
   } finally {
     client.release();
   }
-  // 한 번 추가한 그림은 보관함에서 지워 두 번 들어가지 않게 한다
-  await removeFile(`${dir}/${id}.png`);
-  await removeFile(`${dir}/${id}.json`);
-  res.status(201).json({ artwork });
+  res.status(201).json({ artwork: {
+    drawingId: AI_ARTWORK_BASE + Number(row.ai_artwork_id),
+    name: row.title, kind: "ai", slug: null, imageKey: row.image_key,
+  } });
 });

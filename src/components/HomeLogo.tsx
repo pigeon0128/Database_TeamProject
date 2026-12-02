@@ -13,7 +13,7 @@ export default function HomeLogo({ textClassName = "hidden sm:inline" }: Props) 
       onClick={() => navigate("/")}
       title="메인으로"
       aria-label="DOROBUS 메인으로"
-      className="mr-1 flex items-center gap-1.5 rounded-full px-2 py-1.5 text-lg font-black tracking-[-0.04em] text-[#64a5ff] transition hover:bg-blue-50"
+      className="flex shrink-0 items-center gap-1.5 rounded-full px-1.5 py-1.5 md:mr-1 md:px-2 text-lg font-black tracking-[-0.04em] text-[#64a5ff] transition hover:bg-blue-50"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 11.2 12 4l9 7.2" />

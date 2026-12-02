@@ -12,7 +12,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 
 /** 툴바 사이 구분선 */
 export function ToolbarDivider() {
-  return <span className="mx-1 hidden h-6 w-px bg-sky-haze sm:block" aria-hidden="true" />;
+  return <span className="mx-1 hidden h-6 w-px bg-sky-haze md:block" aria-hidden="true" />;
 }
 
 type ToolbarButtonProps = {
@@ -33,7 +33,7 @@ export function ToolbarButton({ onClick, title, children, active, disabled, prim
       title={title}
       aria-pressed={active}
       disabled={disabled}
-      className={`flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm xl:px-4 font-bold transition disabled:opacity-40 ${
+      className={`flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-sm md:gap-1.5 md:px-3 xl:px-4 font-bold transition disabled:opacity-40 ${
         primary ? "bg-ink text-white shadow-sm enabled:hover:bg-sky-deep" : active ? "bg-sky-haze text-sky-deep" : "text-ink enabled:hover:bg-sky-soft"
       }`}
     >
@@ -120,7 +120,7 @@ export function HoldToConfirmButton({
   const active = gauge.to > 0;
 
   return (
-    <span className="relative inline-flex">
+    <span className="relative inline-flex shrink-0">
       <button
         type="button"
         title={`${title} (꾹 누르기)`}
@@ -150,7 +150,7 @@ export function HoldToConfirmButton({
         }}
         onBlur={cancel}
         onContextMenu={(e) => e.preventDefault()}
-        className={`relative flex h-10 touch-none select-none items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-3 text-sm xl:px-4 font-bold transition-colors disabled:opacity-40 ${
+        className={`relative flex h-10 shrink-0 touch-none select-none items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-1.5 text-sm md:px-3 xl:px-4 font-bold transition-colors disabled:opacity-40 ${
           active ? "text-rose-700" : "text-ink enabled:hover:bg-rose-50"
         }`}
       >
@@ -215,7 +215,7 @@ export function ToolbarMenu({ label, title, alignRight, primary, compact, autoOp
   }, [open]);
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative shrink-0">
       {compact ? (
         <button
           type="button"
@@ -231,7 +231,7 @@ export function ToolbarMenu({ label, title, alignRight, primary, compact, autoOp
       ) : (
         <ToolbarButton title={title} active={open} primary={primary} onClick={() => setOpen((v) => !v)}>
           {label}
-          <span className={`text-[10px] transition ${open ? "rotate-180" : ""}`} aria-hidden="true">
+          <span className={`hidden text-[10px] transition md:inline ${open ? "rotate-180" : ""}`} aria-hidden="true">
             ▼
           </span>
         </ToolbarButton>

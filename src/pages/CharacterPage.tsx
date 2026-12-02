@@ -73,7 +73,7 @@ export default function CharacterPage() {
               placeholder={DEFAULT_NAME}
               maxLength={20}
               aria-label="캐릭터 이름"
-              className="h-10 w-28 rounded-full bg-sky-soft px-4 text-sm font-bold text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-sky-deep sm:w-36 xl:w-44"
+              className="h-10 w-20 min-w-0 shrink rounded-full bg-sky-soft px-4 text-sm font-bold text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-sky-deep sm:w-36 xl:w-44"
             />
             <ToolbarDivider />
             <AiSketchMenu sketch={sketch} onChange={setSketch} width={CANVAS_SIZE} height={CANVAS_SIZE} autoOpen={openAi} />
@@ -102,7 +102,7 @@ export default function CharacterPage() {
               🗑️ <span className="hidden xl:inline">전체 지우기</span>
             </HoldToConfirmButton>
             <ToolbarButton title="그림 저장 (PNG)" onClick={save} disabled={!tools.hasDrawing} primary>
-              💾 저장
+              💾 <span className="hidden md:inline">저장</span>
             </ToolbarButton>
           </>
         }

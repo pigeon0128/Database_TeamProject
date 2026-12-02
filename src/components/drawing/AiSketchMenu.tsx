@@ -117,7 +117,7 @@ export function AiSketchMenu({
         ) : (
           // 셀 아이콘: 누르면(만들면) 셀이 든다는 표시
           <span className="inline-flex items-center gap-1">
-            🪄 <span className="hidden sm:inline">AI 밑그림</span> <CellIcon title="셀 사용" />
+            🪄 <span className="hidden lg:inline">AI 밑그림</span> <CellIcon title="셀 사용" />
           </span>
         )
       } autoOpen={autoOpen} menuWidth="w-[23rem]">

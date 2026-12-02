@@ -2,7 +2,7 @@
 // 일치율이 높은 순, 같으면 빨리 그린 순. 내 기록이 10위 밖이면 표 아래에 따로 보여 준다. 데이터는 API 서버(server/)에서 받는다.
 // 기록마다 그린 그림이 있으면(user_artworks.image_key 경로의 파일) 썸네일로 보여 주고, 누르면 밑그림과 겹쳐 크게 본다.
 // 위쪽에서 "스토리 장면 그리기 / 도감 생물 그리기"를 고르고, 도감은 동물·식물·무생물별 이름 목록에서 그림을 고른다.
-// 순위표 오른쪽 위의 학년 버튼(전체 / 초등 1~6학년)으로 학년별 순위를 고른다.
+// 순위표 오른쪽 위의 학년 버튼(전체 / 초등 1~6학년 / 중등 1~3학년)으로 학년별 순위를 고른다.
 // 아직 사용자 학년 데이터가 없어 임시 화면이다: "전체"만 실제 순위를 보여 주고, 학년을 고르면 준비 중 안내를 보여 준다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import PageLayout from "../components/PageLayout";
@@ -18,14 +18,20 @@ import { navigate, usePath } from "../router";
 const LIMIT = 10;
 const MEDALS = ["🥇", "🥈", "🥉"];
 
-/** 학년 고르기 목록. 0 = 전체 */
-const GRADES = [0, 1, 2, 3, 4, 5, 6] as const;
+/** 학년 고르기 목록. 0 = 전체, 1~6 = 초등 1~6학년, 7~9 = 중등 1~3학년 (DB users.grade와 같은 값) */
+const GRADES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 type Grade = (typeof GRADES)[number];
-const gradeLabel = (grade: Grade) => (grade === 0 ? "전체" : `초등 ${grade}학년`);
+/** 학년 고르기 창의 가로 줄: 줄 이름과 그 줄의 학년들 */
+const GRADE_ROWS: { label: string; grades: Grade[] }[] = [
+  { label: "", grades: [0] },
+  { label: "초등", grades: [1, 2, 3, 4, 5, 6] },
+  { label: "중등", grades: [7, 8, 9] },
+];
+const gradeLabel = (grade: Grade) => (grade === 0 ? "전체" : grade <= 6 ? `초등 ${grade}학년` : `중등 ${grade - 6}학년`);
 /** 사용자 학년 데이터가 생기면 true로 바꾸고, api.leaderboard에 학년을 넘겨 거른 순위를 받는다 */
 const GRADE_DATA_READY = false;
 
-/** 학년 고르기 버튼: 누르면 전체·1~6학년 목록이 펼쳐진다. 바깥을 누르거나 Esc를 누르면 닫힌다 */
+/** 학년 고르기 버튼: 누르면 전체·초등 1~6학년·중등 1~3학년 목록이 펼쳐진다. 바깥을 누르거나 Esc를 누르면 닫힌다 */
 function GradePicker({ grade, onChange }: { grade: Grade; onChange: (grade: Grade) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -54,23 +60,30 @@ function GradePicker({ grade, onChange }: { grade: Grade; onChange: (grade: Grad
         <span aria-hidden="true" className={`text-xs transition ${open ? "rotate-180" : ""}`}>▾</span>
       </button>
       {open && (
-        <ul role="listbox" aria-label="학년별 순위" className="absolute right-0 top-full z-20 mt-2 w-36 overflow-hidden rounded-2xl border border-sky-haze bg-white py-1 shadow-card-hover">
-          {GRADES.map((g) => (
-            <li key={g} role="option" aria-selected={g === grade}>
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(g);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center justify-between px-4 py-2 text-left text-sm font-bold transition hover:bg-sky-soft ${g === grade ? "text-sky-deep" : "text-ink"}`}
-              >
-                {gradeLabel(g)}
-                {g === grade && <span aria-hidden="true">✓</span>}
-              </button>
-            </li>
+        // 세로로 길게 늘어지지 않게 가로 줄로 편다: 전체 / 초등 1~6 / 중등 1~3
+        <div role="listbox" aria-label="학년별 순위" className="absolute right-0 top-full z-20 mt-2 flex w-max max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-2xl border border-sky-haze bg-white p-3 shadow-card-hover">
+          {GRADE_ROWS.map(({ label, grades }) => (
+            <div key={label} role="group" aria-label={label || undefined} className="flex flex-wrap items-center gap-1.5">
+              <span aria-hidden="true" className="w-8 shrink-0 text-xs font-bold text-ink-muted">{label}</span>
+              {grades.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  role="option"
+                  aria-selected={g === grade}
+                  aria-label={gradeLabel(g)}
+                  onClick={() => {
+                    onChange(g);
+                    setOpen(false);
+                  }}
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-bold transition ${g === grade ? "bg-sky-deep text-white" : "bg-sky-soft text-ink hover:bg-sky-haze"}`}
+                >
+                  {g === 0 ? "전체" : g <= 6 ? `${g}학년` : `${g - 6}학년`}
+                </button>
+              ))}
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

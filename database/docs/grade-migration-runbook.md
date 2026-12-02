@@ -1,110 +1,56 @@
-# 학년 마이그레이션 배포와 복구
+# DOROLAND 마이그레이션 배포와 복구
 
-## 잠금 범위와 실행
+## 사전 점검
 
-024는 기본값 없는 nullable `SMALLINT` 열과 검증된 CHECK를 한 트랜잭션에서 추가한다. 기존 행을 다시 쓰는 작업은 없지만 CHECK 검증은 `users`를 스캔하며, `ACCESS EXCLUSIVE` 잠금이 커밋까지 읽기와 쓰기를 막는다. 025는 일반 VIEW의 정의를 등록하고 순위 결과를 저장하지 않는다. 현재 규모에는 별도의 검증 마이그레이션을 추가할 근거가 부족해 024·025를 그대로 사용한다. [PostgreSQL 18 ALTER TABLE](https://www.postgresql.org/docs/18/sql-altertable.html)
+1. 대상 DB·배포 커밋·업로드 경로를 확인한다. 작업 전에 쓰기를 멈추고 DB 백업과 `UPLOAD_DIR` 스냅샷을 한 쌍으로 만든다. 파일 해시 및 행 개수를 별도 기록한다. 대상 복제본에서 복원까지 확인한다.
+2. 숫자 접두사는 순서를 알려준다. 배포 이력의 키는 전체 파일명이다. 024의 공룡 확장과 학년 컬럼, 025의 공룡 상세와 학년 VIEW는 모두 독립 이력을 가진다.
+3. 027 전에는 아래 조회의 결과가 0건인지 확인한다. 026이 아직 없으면 AI 쿼리는 026 적용 후 실행하거나 복제본에서 확인한다. 부적합 행이 있다면 관리자와 기존 데이터를 복원 가능한 상태에서 판단한다.
 
-배포 전에 `users` 크기와 오래 열린 트랜잭션을 확인하고, 쓰기·읽기 부하가 낮은 시간에 실행기 한 개만 시작한다. 최초 잠금 대기 상한은 **3초**로 둔다. 서비스의 허용 잠금 대기와 실측에 맞춰 조정할 수 있다. `lock_timeout`은 개별 잠금을 얻기까지의 대기 시간에 적용된다. 잠금을 얻은 뒤 CHECK 스캔에 걸리는 시간은 별도로 평가한다. [PostgreSQL 18 클라이언트 세션 설정](https://www.postgresql.org/docs/18/runtime-config-client.html)
+```sql
+SELECT drawing_id FROM drawings WHERE drawing_id <= 0 OR drawing_id >= 1000000000;
+SELECT ai_artwork_id FROM user_ai_artworks
+WHERE ai_artwork_id NOT BETWEEN 1 AND 9007198254740991
+   OR image_key IS NULL OR image_key !~ '[^[:space:]]';
+SELECT image_key, count(*) FROM (
+    SELECT image_key FROM user_ai_artworks UNION ALL SELECT image_key FROM user_artworks
+) AS artwork_keys GROUP BY image_key HAVING count(*) > 1;
+```
 
-대상 DB 연결이 설정된 리포지터리 루트에서 실행한다. 아래 PowerShell 예시는 실행기 프로세스의 연결에만 설정을 전달하고 기존 셸 환경을 복원한다. 마이그레이션 연결 문자열에 별도의 `options`가 지정되어 있다면 우선순위를 확인하고 `SHOW lock_timeout`으로 실제 설정이 3초인지 확인한다.
+중복 경로는 레거시 조사 항목이다. 백업에서 키마다 실제 PNG 존재와 해시를 확인한다. 파일이 없는 행과 DB에서 참조하지 않는 파일은 목록을 보존하고 원인을 확인한 뒤 처리한다.
+
+## 실행과 잠금
 
 ```powershell
-$savedMigrationOptions = $env:PGOPTIONS
-try {
-    $env:PGOPTIONS = "$savedMigrationOptions -c lock_timeout=3s".Trim()
-    pnpm db:migrate
-    if ($LASTEXITCODE -ne 0) { throw "Migration failed ($LASTEXITCODE)" }
-} finally {
-    $env:PGOPTIONS = $savedMigrationOptions
-}
+pnpm install --frozen-lockfile
+pnpm db:migrate
+if ($LASTEXITCODE -ne 0) { throw "Migration failed ($LASTEXITCODE)" }
+pnpm db:migrate
 ```
 
-POSIX 셸에서는 해당 명령에만 같은 값을 전달한다.
+실행기는 메인 세션에서 `lock_timeout = '5s'`를 적용한다. DB 생성 전에 관리 DB의 이름별 advisory lock을, 마이그레이션·시드 구간 전체에는 대상 DB별 advisory lock을 잡는다. 각 SQL 파일의 본문과 그 파일의 이력은 같은 트랜잭션에 포함된다. 이미 배포된 SQL 파일은 변경 없이 사용한다. 마지막 콘텐츠 시드에도 별도 트랜잭션을 사용한다. 신규 SQL 파일은 한 쌍의 최상위 BEGIN/COMMIT만 사용하며 내부에서 트랜잭션을 종료하거나 트랜잭션 밖에서만 가능한 명령을 실행하지 않는다.
 
-```sh
-PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c lock_timeout=3s" pnpm db:migrate
-```
+학년 CHECK와 027의 검증된 CHECK 추가, AI UNIQUE의 생성은 DDL 잠금을 얻은 뒤 테이블을 읽는다. 027은 `drawings`와 `user_ai_artworks`의 액세스를 커밋까지 차단할 수 있다. 5초는 각 잠금 획득 대기의 상한이고 DDL 실행 시간에는 적용되지 않는다. 배포 복제본에서 행 수와 예상 유지보수 시간을 확인한다. [PostgreSQL 잠금](https://www.postgresql.org/docs/18/explicit-locking.html) · [lock_timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-LOCK-TIMEOUT)
 
-잠금 대기 시간 초과(`55P03`) 후에는 블로커가 끝났는지 확인한다. 024 본문에서 실패하면 해당 트랜잭션은 롤백되지만, 재시도 전에는 아래 적용 이력과 객체를 확인한다. 스캔 시간이 허용 중단 범위를 넘는 것으로 측정되면 그때 `CHECK ... NOT VALID`와 별도 트랜잭션의 `VALIDATE CONSTRAINT`를 검토한다.
+## 장애별 복구
 
-## 중단 후 적용 이력 확인
-
-기존 실행기는 파일의 DDL이 커밋된 뒤 별도 문장으로 `schema_migrations`에 기록한다. 그 사이에 연결이 끊기거나 프로세스가 종료되면 객체만 남고, 실행기를 바로 재시도하면 중복 객체 오류가 발생한다.
-
-1. **대상을 확인한다.** 배포 실행기를 중지하고, 다른 배포가 시작되지 않도록 조율한다. DB 이름·호스트·포트와 배포 대상 커밋을 확인하고 필요한 백업을 확보한다. 같은 PostgreSQL 메이저 버전의 별도 기준 DB에 배포 대상 커밋의 마이그레이션을 정상 적용한다.
-2. **기준과 대상의 정의를 비교한다.** 아래 조회를 공통 `search_path`에서 실행한다. 001~023 이력이 예상 목록과 일치하는지 확인한다. 024는 `public.users.grade`의 자료형·NULL·기본값·생성 여부와 CHECK의 정의·검증·강제 여부가 일치해야 한다. 025는 `public.v_grade_leaderboard`가 일반 VIEW이며 옵션, 출력 컬럼 순서·자료형, `pg_get_viewdef`의 **전체 SQL**이 일치해야 한다. 객체 이름이나 순위의 일부 샘플만으로 적용을 판단하면 정의 차이를 놓칠 수 있다.
-3. **판정에 맞춰 처리한다.** 이력이 없고 해당 객체가 모두 없으면 앞선 단계와 일치함을 확인한 뒤 정상 실행기로 적용한다. 정의와 이력이 모두 일치하면 완료 상태다. 해당 객체의 정의가 기준과 정확히 일치하고 적용 이력 한 건만 누락됐다면 아래 절차로 이력을 복구한다. 이력은 있는데 객체가 없거나, 024가 부분적으로만 적용됐거나, 정의가 다르거나, 이력이 순서상 비어 있는 상태에서 후속 파일이 이미 기록됐다면 중지하고 별도 복구를 검토한다.
-
-PostgreSQL 18 카탈로그 조회다. `psql -X -v ON_ERROR_STOP=1`로 연결한다. 임시 VIEW는 현재 세션에서만 카탈로그를 읽고, 기준과 대상의 정의를 동일한 형식으로 보여 준다. 기준 DB에서 정상 적용된 정의와 SHA-256을 확보한 뒤 `ROLLBACK`한다. 대상에서는 배포를 중지한 상태에서 이 트랜잭션을 유지한다.
+| 상황 | 확인과 조치 |
+|---|---|
+| `55P03` | 같은 DB의 다른 실행기 또는 DDL 대상의 오래 열린 트랜잭션을 확인한다. 블로커가 종료되면 같은 명령을 재실행한다. 이미 커밋된 전체 파일명은 건너뛴다. |
+| 새 실행기가 SQL 또는 이력 삽입 중 종료 | 재접속 후 이력과 객체를 확인한다. 해당 파일의 SQL과 이력은 함께 커밋되거나 함께 롤백된다. PostgreSQL 시퀀스 번호에는 공백이 남을 수 있다. |
+| 구 실행기에서 학년 DDL만 이미 커밋 | 024의 grade 타입·NULL·DEFAULT와 CHECK 및 025의 VIEW 객체 종류·출력 열·SQL 정의가 원본과 일치하면 새 실행기가 자동 기록한다. 불일치하면 중단한다. |
+| 그 밖의 예전 파일이 이력 없이 적용되었거나 이력과 객체가 모순됨 | 대상 DB와 기준 복제본의 `pg_dump --schema-only --schema=public`, 시드 상태, 파일 경로를 대조한다. 상태를 확인하기 전에 적용 이력을 손으로 만들거나 삭제하지 않는다. 001–004 이전의 psql 설치 감지는 기존 방식으로 일부 객체를 확인하므로 별도 전체 스키마 대조가 필요하다. |
+| 010의 그림 파일과 DB 바이트가 다름 | 실행기는 파일을 덮어쓰지 않고 멈춘다. 원본과 파일의 해시를 보존한 뒤 정상 기준을 결정한다. 이미 옮긴 파일의 바이트가 동일하면 재실행에 재사용된다. |
+| 미적용 012에 대관람차 기록·초안이 있음 | 실행기가 사용자 데이터를 삭제하기 전에 멈춘다. 운영 복제본에서 보존·전환 방안을 팀과 결정한다. SQL을 직접 실행해 가드를 우회하지 않는다. |
+| 미적용 024에서 공룡 번호나 챕터 충돌 | 충돌 행과 그 부모/자식·파일을 보존한다. 승인된 콘텐츠로 식별을 확인하고 복제본에서 수동 전환을 검증한다. |
+| 027 기존 행 CHECK 실패 | 부적합 ID와 빈 경로를 보고한다. 파일과 소유 관계를 복원·대조한 뒤 팀 승인된 값으로 정리하고 재실행한다. ID나 기존 파일을 일괄 삭제하지 않는다. |
+| 작품 쓰기 중 커밋 응답 유실 또는 삭제 파일 정리 실패 | DB에 대한 결과가 불확실할 때 파일을 유지한다. DB와 파일을 대사하고, AI 추가는 같은 원본 ID로 재시도한다. 장애 후 남은 미참조 파일은 복구 사본과 소유 관계를 확인한 뒤 별도 처리한다. |
 
 ```sql
-BEGIN;
-SET LOCAL lock_timeout = '3s';
-SET LOCAL search_path = pg_catalog;
-
-SELECT current_database(), current_user, current_setting('server_version_num');
-SELECT filename FROM public.schema_migrations ORDER BY filename;
-
-CREATE OR REPLACE TEMP VIEW grade_recovery_definitions AS
-WITH grade_column AS (
-    SELECT format_type(a.atttypid, a.atttypmod) AS data_type,
-           a.attnotnull, a.atthasdef, a.attidentity, a.attgenerated,
-           pg_get_expr(d.adbin, d.adrelid) AS default_expression
-    FROM pg_attribute a
-    LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-    WHERE a.attrelid = to_regclass('public.users') AND a.attname = 'grade'
-      AND a.attnum > 0 AND NOT a.attisdropped
-), grade_check AS (
-    SELECT contype, convalidated, conenforced, connoinherit,
-           pg_get_constraintdef(oid, false) AS definition
-    FROM pg_constraint
-    WHERE conrelid = to_regclass('public.users') AND conname = 'chk_users_grade'
-), ranking_view AS (
-    SELECT relkind, reloptions, pg_get_viewdef(oid, false) AS definition
-    FROM pg_class WHERE oid = to_regclass('public.v_grade_leaderboard')
-), ranking_columns AS (
-    SELECT attnum, attname, format_type(atttypid, atttypmod) AS data_type
-    FROM pg_attribute
-    WHERE attrelid = to_regclass('public.v_grade_leaderboard')
-      AND attnum > 0 AND NOT attisdropped
-)
-SELECT '024_user_grade.sql' AS filename,
-       jsonb_build_object('column', (SELECT to_jsonb(c) FROM grade_column c),
-                          'check', (SELECT to_jsonb(c) FROM grade_check c)) AS definition
-UNION ALL
-SELECT '025_grade_leaderboard_view.sql',
-       jsonb_build_object('view', (SELECT to_jsonb(v) FROM ranking_view v),
-                          'columns', (SELECT jsonb_agg(c ORDER BY c.attnum) FROM ranking_columns c));
-
-SELECT filename, jsonb_pretty(definition),
-       encode(sha256(convert_to(definition::text, 'UTF8')), 'hex') AS signature
-FROM pg_temp.grade_recovery_definitions
-ORDER BY filename;
+SELECT filename, applied_at FROM schema_migrations ORDER BY filename;
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid IN ('public.users'::regclass, 'public.drawings'::regclass,
+                  'public.user_ai_artworks'::regclass);
+SELECT pg_get_viewdef('public.v_grade_leaderboard'::regclass);
 ```
 
-### 확인된 누락 이력만 기록
-
-대상과 기준 정의를 대조한 뒤 같은 트랜잭션에서 아래를 실행한다. `psql`에서 복구할 **한 파일**을 선택하고 해당 파일의 서명을 **정상 기준 DB**의 결과에서 복사한다. SQL은 현재 대상 정의의 서명 일치, 선행 이력 존재, 해당 파일 및 후행 이력 부재를 모두 확인한다.
-
-```sql
-\set filename 024_user_grade.sql
-\set reference_signature PASTE_VERIFIED_REFERENCE_SHA256
-LOCK TABLE public.schema_migrations IN SHARE ROW EXCLUSIVE MODE;
-WITH allowed(filename, predecessor) AS (
-    VALUES ('024_user_grade.sql', '023_brush_price_100.sql'),
-           ('025_grade_leaderboard_view.sql', '024_user_grade.sql')
-)
-INSERT INTO public.schema_migrations (filename)
-SELECT a.filename
-FROM allowed a
-JOIN pg_temp.grade_recovery_definitions d ON d.filename = a.filename
-WHERE a.filename = :'filename'
-  AND encode(sha256(convert_to(d.definition::text, 'UTF8')), 'hex') = :'reference_signature'
-  AND EXISTS (SELECT 1 FROM public.schema_migrations m WHERE m.filename = a.predecessor)
-  AND NOT EXISTS (SELECT 1 FROM public.schema_migrations m WHERE m.filename >= a.filename)
-RETURNING filename, applied_at;
-```
-
-의도한 파일 한 행이 반환되면 같은 세션에서 이력을 다시 조회하고 `COMMIT`한다. 입력이 다르거나 0행 또는 오류가 나오면 `ROLLBACK`한다. 025만 복구하는 경우 `\set filename 025_grade_leaderboard_view.sql`을 사용한다. 두 이력을 복구해야 한다면 각 정의를 확인하고 024, 025 순서로 진행한다. 이력의 시각은 실제 DDL 커밋 시각과 다를 수 있으므로 장애 기록에 대조 결과와 복구 시각을 남긴다.
-
-이후 정상 실행기로 남은 파일을 실행하고 `schema_migrations`와 학년 조회를 확인한다. 이 절차의 쓰기는 검증된 누락 이력 등록에 한정된다. VIEW를 비활성화하거나 학년 열을 제거하는 변경은 별도 마이그레이션과 데이터 보존 검토가 필요하다.
+027 적용·재실행과 DB/파일 해시 확인 후 API를 배포한다. 기존 AI API 프로세스는 일시적으로 빈 `image_key`를 넣으므로 쓰기 중지 상태에서 027 적용과 API 교체를 끝낸다. API 롤백이 필요하면 027과 호환되는 쓰기 버전을 사용하거나 쓰기를 계속 중지하고 승인된 복원 절차를 적용한다. 신규·업그레이드 재현 명령과 결과는 [최종 감사](../../FINAL_DATABASE_AUDIT.md)에 있다.

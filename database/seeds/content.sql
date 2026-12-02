@@ -348,7 +348,9 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 -- 번호를 직접 넣었으므로, 다음에 자동으로 붙일 번호를 가장 큰 번호 뒤로 맞춘다.
-SELECT setval(pg_get_serial_sequence('chapters', 'chapter_id'), (SELECT MAX(chapter_id) FROM chapters));
-SELECT setval(pg_get_serial_sequence('drawings', 'drawing_id'), (SELECT MAX(drawing_id) FROM drawings));
+SELECT setval(pg_get_serial_sequence('chapters', 'chapter_id'),
+    GREATEST((SELECT MAX(chapter_id) FROM chapters), (SELECT last_value FROM chapters_chapter_id_seq)));
+SELECT setval(pg_get_serial_sequence('drawings', 'drawing_id'),
+    GREATEST((SELECT MAX(drawing_id) FROM drawings), (SELECT last_value FROM drawings_drawing_id_seq)));
 
 COMMIT;

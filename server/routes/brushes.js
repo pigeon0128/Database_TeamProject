@@ -43,8 +43,10 @@ brushRoutes.post("/:slug/purchase", requireUser, async (req, res) => {
     const owned = await client.query("SELECT 1 FROM user_brushes WHERE user_id = $1 AND brush_id = $2", [req.userId, brushId]);
     if (owned.rows.length) throw new BadRequest("이미 산 브러쉬예요.");
     if (user.rows[0].cells < price) throw new BadRequest(`셀이 부족해요. (필요 ${price}, 가진 셀 ${user.rows[0].cells})`);
-    await client.query("UPDATE users SET cells = cells - $2 WHERE user_id = $1", [req.userId, price]);
-    await client.query("INSERT INTO user_brushes (user_id, brush_id) VALUES ($1, $2)", [req.userId, brushId]);
+    await client.query("SELECT * FROM apply_cell_delta($1, -$2::integer, 'brush_purchase')", [req.userId, price]);
+    await client.query(
+      "INSERT INTO user_brushes (user_id, brush_id, purchased_price) VALUES ($1, $2, $3)", [req.userId, brushId, price],
+    );
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

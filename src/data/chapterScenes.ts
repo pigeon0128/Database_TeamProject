@@ -1,6 +1,7 @@
 // 챕터별 선화·색칠용 이미지를 WebP로 최적화해 장면 데이터로 자동 구성한다.
 // 파일명에 포함한 실제 크기를 읽어 다양한 가로·세로 비율을 왜곡 없이 표시한다.
 import type { Scene } from "./scenes"
+import { storyDrawingIds } from "./storyDrawingIds"
 
 type ChapterScene = Scene & { chapter: string }
 type SceneCopy = { title: string; line: string }
@@ -343,6 +344,7 @@ export const chapterScenes: ChapterScene[] = parsedScenes.map((scene) => {
   sceneCountByChapter.set(scene.chapter, sceneNumber)
   return {
     ...scene,
+    drawingId: storyDrawingIds.get(scene.id),
     title: `장면 ${String(sceneNumber).padStart(2, "0")}: ${scene.title}`,
   }
 })

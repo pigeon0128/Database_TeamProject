@@ -93,7 +93,7 @@ type Board = { top: LeaderboardEntry[]; me: LeaderboardEntry | null };
 
 const LOCAL_DRAWINGS: Drawing[] = [
   ...scenes.flatMap((scene, index) =>
-    scene.drawingId
+    scene.drawingId && scene.chapter === "special"
       ? [{ id: scene.drawingId, title: scene.title, referenceImageKey: "", order: index + 1, chapter: { id: 1, title: "스토리", order: 1 }, category: null }]
       : [],
   ),
@@ -193,10 +193,10 @@ const pickButton = (active: boolean) =>
   `rounded-full px-4 py-2 text-sm font-bold shadow-sm transition ${active ? "bg-sky-deep text-white" : "bg-white/80 text-ink hover:bg-white"}`;
 
 /** 그림 고르기: 큰 버튼 두 개(스토리 / 도감)와 그 아래 그림 목록. 고른 그림은 주소(?drawing=)에 남는다 */
-function DrawingPicker({ drawings, selected }: { drawings: Drawing[]; selected: Drawing }) {
+function DrawingPicker({ drawings, selected }: { drawings: Drawing[]; selected: Drawing | null }) {
   const stories = drawings.filter((d) => d.category === null);
   const creatures = drawings.filter((d) => d.category !== null);
-  const creatureMode = selected.category !== null;
+  const creatureMode = !!selected && selected.category !== null;
   const go = (d: Drawing | undefined) => d && navigate(`/leaderboard?drawing=${d.id}`);
   const modes = [
     { key: "story", label: "📖 스토리 장면 그리기", active: !creatureMode, first: stories[0] },
@@ -232,7 +232,7 @@ function DrawingPicker({ drawings, selected }: { drawings: Drawing[]; selected: 
               <div key={category} className="flex flex-wrap items-center gap-2">
                 <span className="w-14 shrink-0 text-sm font-black text-ink-muted">{CATEGORY_LABELS[category]}</span>
                 {list.map((d) => (
-                  <button key={d.id} type="button" aria-pressed={d.id === selected.id} onClick={() => go(d)} className={pickButton(d.id === selected.id)}>
+                  <button key={d.id} type="button" aria-pressed={d.id === selected?.id} onClick={() => go(d)} className={pickButton(d.id === selected?.id)}>
                     {drawingTitle(d)}
                   </button>
                 ))}
@@ -243,7 +243,7 @@ function DrawingPicker({ drawings, selected }: { drawings: Drawing[]; selected: 
       ) : (
         <div className="flex flex-wrap gap-2">
           {stories.map((d) => (
-            <button key={d.id} type="button" aria-pressed={d.id === selected.id} onClick={() => go(d)} className={pickButton(d.id === selected.id)}>
+            <button key={d.id} type="button" aria-pressed={d.id === selected?.id} onClick={() => go(d)} className={pickButton(d.id === selected?.id)}>
               <span className="opacity-70">{d.chapter.title} · </span>
               {drawingTitle(d)}
             </button>
@@ -280,7 +280,8 @@ export default function LeaderboardPage() {
     );
   }, []);
 
-  const selected = drawings?.find((d) => d.id === requested) ?? drawings?.[0] ?? null;
+  const requestedDrawingUnavailable = requested !== null && drawings !== null && !drawings.some((d) => d.id === requested);
+  const selected = (requested === null ? drawings?.[0] : drawings?.find((d) => d.id === requested)) ?? null;
   const drawingId = selected?.id;
   const requestKey = JSON.stringify([drawingId, grade, user?.id, refresh]);
   const currentResult = result?.requestKey === requestKey ? result : null;
@@ -323,7 +324,7 @@ export default function LeaderboardPage() {
           로컬 미리보기 모드예요. 그림 종류는 선택할 수 있지만, 순위와 작품 기록은 DB 서버가 연결되면 표시돼요.
         </p>
       )}
-      {drawings && drawings.length > 0 && selected && <DrawingPicker drawings={drawings} selected={selected} />}
+      {drawings && drawings.length > 0 && <DrawingPicker drawings={drawings} selected={selected} />}
 
       <section className="rounded-3xl border border-white/90 bg-white/80 shadow-card">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-haze px-5 py-4">
@@ -361,6 +362,8 @@ export default function LeaderboardPage() {
         <div className="overflow-hidden rounded-b-3xl">
         {drawings && drawings.length === 0 ? (
           <p className="p-10 text-center font-bold text-ink-muted">데이터베이스에 등록된 그림이 없어요.</p>
+        ) : requestedDrawingUnavailable ? (
+          <p className="p-10 text-center font-bold text-ink-muted">이 장면의 순위는 아직 볼 수 없어요. 다른 그림을 골라 주세요.</p>
         ) : gradePending ? (
           <div className="p-10 text-center">
             <p className="text-3xl" aria-hidden="true">🎓</p>

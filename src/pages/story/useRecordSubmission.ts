@@ -10,13 +10,14 @@ export type Submission =
   | { status: "error"; score: number; durationMs: number; message: string; expired: boolean };
 
 /** drawingId: DB drawings.drawing_id. 없으면(아직 DB에 없는 장면) 저장하지 않는다 */
-export function useRecordSubmission(drawingId: number | undefined) {
+export function useRecordSubmission(drawingId: number | undefined, onSaved?: () => void) {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [submission, setSubmission] = useState<Submission | null>(null);
   const timerRunning = startedAt !== null && submission === null;
   /** 완료할 때 꺼낸 완성 그림. "다시 저장하기" 때 같은 그림을 다시 보낸다 */
   const artworkRef = useRef<string | null>(null);
+  const sent = useRef(false);
 
   /** 그림판의 획 시작에 연결한다 (처음 한 번만 시각을 잰다) */
   const startTimer = useCallback(() => setStartedAt((t) => t ?? Date.now()), []);
@@ -29,21 +30,27 @@ export function useRecordSubmission(drawingId: number | undefined) {
 
   const send = useCallback(
     (score: number, durationMs: number) => {
-      if (drawingId === undefined) return;
+      if (drawingId === undefined || sent.current) return;
+      sent.current = true;
       setSubmission({ status: "saving", score, durationMs });
       api.savePlayRecord(drawingId, score, durationMs, artworkRef.current).then(
-        (r) => setSubmission({ status: "saved", score, durationMs, isBest: r.isBest }),
-        (e: unknown) =>
+        (r) => {
+          onSaved?.();
+          setSubmission({ status: "saved", score, durationMs, isBest: r.isBest });
+        },
+        (e: unknown) => {
+          sent.current = false;
           setSubmission({
             status: "error",
             score,
             durationMs,
             message: e instanceof ApiError ? e.message : "기록을 저장하지 못했어요.",
             expired: e instanceof ApiError && e.status === 401,
-          }),
+          });
+        },
       );
     },
-    [drawingId],
+    [drawingId, onSaved],
   );
 
   /** 완료: 타이머를 멈추고 점수·걸린 시간·완성 그림(PNG data URL)을 저장한다 */

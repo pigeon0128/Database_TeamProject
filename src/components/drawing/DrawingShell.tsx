@@ -139,19 +139,19 @@ export function DrawingShell({
     >
       <DorobusBackdrop />
       <DrawingSceneDecor mode={backgroundScene} />
-      <header className="relative z-30 flex flex-wrap items-center gap-1 rounded-3xl border border-white/90 bg-white/76 px-2 py-1.5 shadow-card backdrop-blur-sm">
+      <header className="relative z-30 flex flex-nowrap items-center gap-0 md:gap-1 rounded-3xl border border-white/90 bg-white/76 px-1 py-1.5 md:px-2 shadow-card backdrop-blur-sm">
         <HomeLogo textClassName="hidden xl:inline" />
         {back.path !== "/" && (
           <>
             <ToolbarDivider />
             <ToolbarButton title={back.label} onClick={() => navigate(back.path)}>
-              ← <span className="hidden sm:inline">{back.label}</span>
+              ← <span className="hidden xl:inline">{back.label}</span>
             </ToolbarButton>
           </>
         )}
         <ToolbarDivider />
         {toolbarStart}
-        <div className="ml-auto flex flex-wrap items-center gap-1">
+        <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0 md:gap-1">
           {aside && (
             <ToolbarButton
               title={infoOpen ? "그리기 도구 보기" : "도감 설명 보기"}
@@ -161,7 +161,7 @@ export function DrawingShell({
                 setPanelOpen(!infoOpen);
               }}
             >
-              {infoOpen ? "🎨" : "📖"} <span className="hidden sm:inline">{infoOpen ? "그리기 도구" : "도감 설명"}</span>
+              {infoOpen ? "🎨" : "📖"} <span className="hidden xl:inline">{infoOpen ? "그리기 도구" : "도감 설명"}</span>
             </ToolbarButton>
           )}
           {toolbarEnd}

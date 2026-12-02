@@ -123,10 +123,10 @@ function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps
         aside={aside}
         toolbarStart={
           <>
-            <span className="mr-1 rounded-full bg-sun px-3 py-1 text-sm font-black text-ink">{scene.title}</span>
+            <span className="min-w-0 truncate whitespace-nowrap rounded-full bg-sun px-2 py-1 md:mr-1 md:px-3 text-sm font-black text-ink" title={scene.title}>{scene.title}</span>
             <ToolbarDivider />
             <LineMenu tools={tools} />
-            <ToolbarMenu title="밑그림 설정" label="🖼️ 밑그림">
+            <ToolbarMenu title="밑그림 설정" label={<>🖼️ <span className="hidden xl:inline">밑그림</span></>}>
               {(close) => (
                 <>
                   <label className="flex items-center justify-between text-sm font-bold">
@@ -185,7 +185,7 @@ function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps
             <HoldToConfirmButton title="전체 지우기" hintText="꾹 누르고 있으면 다 지워져요" onConfirm={tools.clearAll} disabled={!tools.hasDrawing}>
               🗑️ <span className="hidden xl:inline">전체 지우기</span>
             </HoldToConfirmButton>
-            <ToolbarMenu title="그림 저장" label="💾 저장" alignRight primary>
+            <ToolbarMenu title="그림 저장" label={<>💾 <span className="hidden md:inline">저장</span></>} alignRight primary>
               {(close) => (
                 <>
                   <MenuItem

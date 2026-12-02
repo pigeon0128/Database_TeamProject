@@ -1,7 +1,7 @@
 // 로그인 API (/api/auth): 가입, 로그인, 로그아웃, 지금 로그인한 사용자, 비밀번호 바꾸기. 아이디는 users.nickname 을 그대로 쓴다.
 // 비밀번호 해시와 세션 쿠키는 ../auth.js 가 맡는다.
 import { Router } from "express";
-import { clearSessionCookie, hashPassword, sessionUserId, setSessionCookie, verifyPassword } from "../auth.js";
+import { clearSessionCookie, hashPassword, requireUser, sessionUserId, setSessionCookie, verifyPassword } from "../auth.js";
 import { pool } from "../db.js";
 import { BadRequest } from "../errors.js";
 
@@ -24,16 +24,26 @@ function readCredentials(body) {
 
 const toUser = (row) => ({ id: Number(row.user_id), loginId: row.nickname });
 
+function readGrade(grade) {
+  if (grade === null || (Number.isInteger(grade) && grade >= 1 && grade <= 9)) return grade;
+  throw new BadRequest("학년은 1~9 사이의 정수 또는 미설정이어야 해요.");
+}
+
 export const authRoutes = Router();
 
 authRoutes.post("/register", async (req, res) => {
   const { loginId, password } = readCredentials(req.body);
+  const grade = readGrade(req.body?.grade ?? null);
   const passwordHash = await hashPassword(password);
+  // The omitted grade still works while a legacy database is being upgraded.
+  const insert = grade === null
+    ? "INSERT INTO users (nickname, password_hash) VALUES ($1, $2)"
+    : "INSERT INTO users (nickname, password_hash, grade) VALUES ($1, $2, $3)";
   const { rows } = await pool.query(
-    `INSERT INTO users (nickname, password_hash) VALUES ($1, $2)
+    `${insert}
      ON CONFLICT (nickname) DO NOTHING
      RETURNING user_id, nickname`,
-    [loginId, passwordHash],
+    grade === null ? [loginId, passwordHash] : [loginId, passwordHash, grade],
   );
   if (!rows.length) return res.status(409).json({ error: "이미 사용 중인 아이디예요." });
   setSessionCookie(res, rows[0].user_id);
@@ -65,6 +75,21 @@ authRoutes.get("/me", async (req, res) => {
     return res.json({ user: null });
   }
   res.json({ user: toUser(rows[0]) });
+});
+
+authRoutes.get("/grade", requireUser, async (req, res) => {
+  const { rows: [user] } = await pool.query("SELECT grade FROM users WHERE user_id = $1", [req.userId]);
+  if (!user) return res.status(401).json({ error: "로그인이 필요합니다." });
+  res.set("Cache-Control", "no-store").json({ grade: user.grade });
+});
+
+authRoutes.patch("/grade", requireUser, async (req, res) => {
+  const body = req.body ?? {};
+  if (!Object.hasOwn(body, "grade") || Object.keys(body).length !== 1) throw new BadRequest("학년만 보내 주세요.");
+  const grade = readGrade(body.grade);
+  const { rows: [user] } = await pool.query("UPDATE users SET grade = $1 WHERE user_id = $2 RETURNING grade", [grade, req.userId]);
+  if (!user) return res.status(401).json({ error: "로그인이 필요합니다." });
+  res.set("Cache-Control", "no-store").json({ grade: user.grade });
 });
 
 // 비밀번호 바꾸기 (로그인 화면): 아이디와 지금 비밀번호가 맞아야 바꾼다. 로그인은 하지 않는다.

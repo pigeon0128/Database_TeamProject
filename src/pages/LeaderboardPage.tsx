@@ -3,7 +3,6 @@
 // 기록마다 그린 그림이 있으면(user_artworks.image_key 경로의 파일) 썸네일로 보여 주고, 누르면 밑그림과 겹쳐 크게 본다.
 // 위쪽에서 "스토리 장면 그리기 / 도감 생물 그리기"를 고르고, 도감은 동물·식물·무생물별 이름 목록에서 그림을 고른다.
 // 순위표 오른쪽 위의 학년 버튼(전체 / 초등 1~6학년 / 중등 1~3학년)으로 학년별 순위를 고른다.
-// 아직 사용자 학년 데이터가 없어 임시 화면이다: "전체"만 실제 순위를 보여 주고, 학년을 고르면 준비 중 안내를 보여 준다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import PageLayout from "../components/PageLayout";
 import { useAuth } from "../auth";
@@ -28,8 +27,6 @@ const GRADE_ROWS: { label: string; grades: Grade[] }[] = [
   { label: "중등", grades: [7, 8, 9] },
 ];
 const gradeLabel = (grade: Grade) => (grade === 0 ? "전체" : grade <= 6 ? `초등 ${grade}학년` : `중등 ${grade - 6}학년`);
-/** 사용자 학년 데이터가 생기면 true로 바꾸고, api.leaderboard에 학년을 넘겨 거른 순위를 받는다 */
-const GRADE_DATA_READY = false;
 
 /** 학년 고르기 버튼: 누르면 전체·초등 1~6학년·중등 1~3학년 목록이 펼쳐진다. 바깥을 누르거나 Esc를 누르면 닫힌다 */
 function GradePicker({ grade, onChange }: { grade: Grade; onChange: (grade: Grade) => void }) {
@@ -263,16 +260,19 @@ export default function LeaderboardPage() {
   const requested = Number(query.get("drawing")) || null;
 
   const [drawings, setDrawings] = useState<Drawing[] | null>(null);
-  const [board, setBoard] = useState<Board | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{ requestKey: string; board: Board | null } | null>(null);
+  const [refresh, setRefresh] = useState(0);
   const [usingLocalData, setUsingLocalData] = useState(false);
   const [grade, setGrade] = useState<Grade>(0);
-  // 학년 데이터가 없는 동안은 학년을 고르면 순위 대신 준비 중 안내를 보여 준다
-  const gradePending = grade !== 0 && !GRADE_DATA_READY;
+  const [gradeLeaderboardEnabled, setGradeLeaderboardEnabled] = useState(false);
+  const gradePending = grade !== 0 && !gradeLeaderboardEnabled;
 
   useEffect(() => {
     api.drawings().then(
-      (r) => setDrawings(r.drawings),
+      (r) => {
+        setDrawings(r.drawings);
+        setGradeLeaderboardEnabled(r.gradeLeaderboardEnabled === true);
+      },
       () => {
         setDrawings(LOCAL_DRAWINGS);
         setUsingLocalData(true);
@@ -281,21 +281,21 @@ export default function LeaderboardPage() {
   }, []);
 
   const selected = drawings?.find((d) => d.id === requested) ?? drawings?.[0] ?? null;
-
-  const load = useCallback((drawingId: number) => {
-    setLoading(true);
-    api
-      .leaderboard(drawingId, LIMIT)
-      .then(setBoard, () => {
-        setBoard({ top: [], me: null });
-        setUsingLocalData(true);
-      })
-      .finally(() => setLoading(false));
-  }, []);
+  const drawingId = selected?.id;
+  const requestKey = JSON.stringify([drawingId, grade, user?.id, refresh]);
+  const currentResult = result?.requestKey === requestKey ? result : null;
+  const board = currentResult?.board ?? null;
+  const loading = !!drawingId && !gradePending && !currentResult;
 
   useEffect(() => {
-    if (selected) load(selected.id);
-  }, [selected?.id, load]);
+    if (!drawingId || gradePending) return;
+    let active = true;
+    api.leaderboard(drawingId, LIMIT, grade).then(
+      (board) => active && setResult({ requestKey, board }),
+      () => active && setResult({ requestKey, board: null }),
+    );
+    return () => { active = false; };
+  }, [drawingId, grade, gradePending, requestKey]);
 
   const scene = selected ? findDrawingScene(selected.id) : undefined;
   const aspect = scene ? scene.width / scene.height : 4 / 3;
@@ -335,8 +335,8 @@ export default function LeaderboardPage() {
             {selected && (
               <button
                 type="button"
-                onClick={() => load(selected.id)}
-                disabled={loading}
+                onClick={() => setRefresh((n) => n + 1)}
+                disabled={loading || gradePending}
                 className="rounded-full bg-sky-soft px-4 py-2 text-sm font-bold hover:bg-sky-haze disabled:opacity-50"
               >
                 ↻ 새로고침
@@ -365,11 +365,13 @@ export default function LeaderboardPage() {
           <div className="p-10 text-center">
             <p className="text-3xl" aria-hidden="true">🎓</p>
             <p className="mt-3 font-black text-ink">{gradeLabel(grade)} 순위는 준비 중이에요</p>
-            <p className="mt-1 text-sm font-semibold text-ink-muted">학년 정보가 등록되면 같은 학년 친구들끼리의 순위를 볼 수 있어요.</p>
+            <p className="mt-1 text-sm font-semibold text-ink-muted">공개가 시작되면 학년별 순위를 볼 수 있어요.</p>
             <button type="button" onClick={() => setGrade(0)} className="mt-4 rounded-full bg-sky-deep px-4 py-2 text-sm font-bold text-white hover:brightness-110">
               전체 순위 보기
             </button>
           </div>
+        ) : currentResult && !board ? (
+          <p role="alert" className="p-10 text-center font-bold text-ink-muted">순위를 불러오지 못했어요. 새로고침해 주세요.</p>
         ) : !board ? (
           <p className="p-10 text-center font-bold text-ink-muted">불러오는 중…</p>
         ) : board.top.length === 0 ? (

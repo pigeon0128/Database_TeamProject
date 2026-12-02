@@ -5,6 +5,7 @@ import { Router } from "express";
 import { requireUser, sessionUserId } from "../auth.js";
 import { pool } from "../db.js";
 import { BadRequest } from "../errors.js";
+import { gradeLeaderboardEnabled } from "../features.js";
 import { artworkKey, removeUnreferencedArtworks, saveFile } from "../storage.js";
 
 /** 완성 그림 최대 크기 (PNG, 바이트) */
@@ -130,6 +131,10 @@ recordRoutes.get("/leaderboard", async (req, res) => {
     throw new BadRequest("학년은 0~9 사이여야 해요.");
   }
   const grade = Number(gradeOption ?? 0);
+  if (grade > 0) {
+    res.set("Cache-Control", "no-store");
+    if (!gradeLeaderboardEnabled) return res.status(403).json({ error: "학년별 순위는 준비 중이에요." });
+  }
 
   const { rows } = grade > 0 ? await pool.query(
     `SELECT grade_ranking AS ranking, record_id, user_id, nickname, similarity_score, duration_ms, played_at, image_key

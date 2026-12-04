@@ -404,8 +404,13 @@ async function callOpenAI(key, endpoint, { body, json }) {
   if (!response.ok) {
     const message = data?.error?.message ?? response.statusText;
     console.error(`[ai] OpenAI 오류 ${response.status}:`, message);
+    // OpenAI 이미지 안전 검사의 거절. 이유는 알려 주지 않지만, 우리 글 검사를 통과한 요청이 여기서 막히는 건
+    // 대부분 실제 작품 캐릭터 이름(스파이더맨, 닌자거북이 등) 때문이었다 (2026-12-04 확인). 그래서 가능성으로 안내한다.
     if (data?.error?.code === "moderation_blocked" || /safety|moderation/i.test(message)) {
-      return { status: 400, error: "이 내용으로는 그림을 만들 수 없어요. 다른 말로 적어 주세요." };
+      return {
+        status: 400,
+        error: "이 내용으로는 그림을 만들 수 없어요. 실제 작품 캐릭터 이름이 들어 있으면 거절될 수 있어요.",
+      };
     }
     if (response.status === 401) return { status: 503, error: "OpenAI 키가 올바르지 않아요. 서버 .env 의 OPENAI_API_KEY 를 확인해 주세요." };
     if (response.status === 429) return { status: 429, error: "AI 사용량이 많거나 크레딧이 부족해요. 잠시 뒤 다시 해 주세요." };

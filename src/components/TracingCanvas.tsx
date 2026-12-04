@@ -159,9 +159,13 @@ const TracingCanvas = forwardRef<TracingCanvasHandle, Props>(function TracingCan
     return ctx;
   };
 
-  // 밑그림 선 층은 구역을 나눌 때 한 번 그린다
+  // 밑그림 선 층은 구역을 나눌 때 한 번 그린다. 밑그림이 바뀌면 (AI 밑그림 새로 만들기) 앞 선을 지우고 그린다
   useEffect(() => {
-    if (regions && linesRef.current) linesRef.current.getContext("2d")!.drawImage(regions.lines, 0, 0);
+    const canvas = linesRef.current;
+    if (!regions || !canvas) return;
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(regions.lines, 0, 0);
   }, [regions]);
 
   // 그림 브러쉬(디자인 시안) 그림을 다 불러오면 평균색으로 칠해 둔 자리를 그림으로 다시 그린다

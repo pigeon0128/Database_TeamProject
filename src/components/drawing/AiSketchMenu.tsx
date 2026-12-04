@@ -90,9 +90,19 @@ export function AiSketchMenu({
   }, []);
   useEffect(loadWallet, [loadWallet]);
   const short = wallet !== null && wallet.cells < wallet.cost;
+  /** 이미 밑그림이 있을 때 "만들기"를 누르면 한 번 묻는다 (새 밑그림이 오면 지금 밑그림은 지워진다) */
+  const [confirming, setConfirming] = useState(false);
+
+  /** 만들기를 눌렀을 때: 밑그림이 이미 있으면 먼저 경고를 보여 준다 */
+  const requestGenerate = () => {
+    if (!prompt.trim() || loading || short) return;
+    if (sketch.image) setConfirming(true);
+    else void generate();
+  };
 
   const generate = async () => {
     const text = prompt.trim();
+    setConfirming(false);
     if (!text || loading) return;
     setLoading(true);
     setError("");
@@ -100,7 +110,8 @@ export function AiSketchMenu({
       const { image, cells, cost } = await api.aiSketch(text);
       setWallet({ cost, cells });
       const guide = await makeAiGuide(image, width, height);
-      onChange({ ...sketch, image: guide.url, regions: guide.regions, visible: true });
+      // 지금 밑그림을 새 밑그림으로 바꾼다 (앞 밑그림은 남기지 않는다. 진하기만 이어 쓴다)
+      onChange({ ...EMPTY_SKETCH, opacity: sketch.opacity, image: guide.url, regions: guide.regions, visible: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "밑그림을 만들지 못했어요.");
       // 못 만들면 서버가 셀을 돌려주므로 남은 셀을 다시 받는다
@@ -127,18 +138,21 @@ export function AiSketchMenu({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void generate();
+              requestGenerate();
             }}
             className="space-y-2"
           >
             {/* 적은 설명이 잘리지 않고 다 보이게 여러 줄 칸 (Enter = 만들기, Shift+Enter = 줄 바꿈) */}
             <textarea
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                setConfirming(false);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  void generate();
+                  requestGenerate();
                 }
               }}
               rows={3}
@@ -150,6 +164,24 @@ export function AiSketchMenu({
               autoFocus
               className="block w-full resize-none rounded-2xl bg-sky-soft px-4 py-2.5 text-sm font-bold leading-relaxed text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-sky-deep"
             />
+            {confirming ? (
+              // 이미 밑그림이 있을 때: 새로 만들면 지금 밑그림이 지워진다고 한 번 알린다
+              <div role="alert" className="space-y-2 rounded-2xl bg-amber-50 px-3 py-2.5">
+                <p className="text-xs font-bold leading-relaxed text-amber-800">
+                  ⚠️ 새 밑그림을 만들면 지금 밑그림은 지워져요. 그래도 만들까요?
+                </p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setConfirming(false)} className="h-9 flex-1 whitespace-nowrap rounded-full bg-white px-3 text-sm font-extrabold text-ink-muted hover:bg-slate-50">
+                    그만두기
+                  </button>
+                  <button type="button" onClick={() => void generate()} autoFocus className="h-9 shrink-0 whitespace-nowrap rounded-full bg-sky-deep px-4 text-sm font-extrabold text-white">
+                    <span className="inline-flex items-center gap-1">
+                      새로 만들기 <CellIcon /> {wallet ? `${wallet.cost}셀` : ""}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ) : (
             <button
               type="submit"
               disabled={loading || !prompt.trim() || short}
@@ -163,6 +195,7 @@ export function AiSketchMenu({
                 </span>
               )}
             </button>
+            )}
           </form>
           <div className="flex flex-wrap gap-1">
             {EXAMPLES.map((ex) => (

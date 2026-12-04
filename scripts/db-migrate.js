@@ -12,6 +12,8 @@ const read = (...parts) => readFileSync(join(dbDir, ...parts), "utf8");
 const withSeed = process.argv.includes("--seed");
 const checkOnly = process.argv.includes("--check");
 const artworkMigration = "027_artwork_integrity.sql";
+const storyActivation = "033_activate_story_records.sql";
+const activateStoryRecords = process.argv.includes("--activate-story-records");
 
 function databaseUrl() {
   if (process.env.DATABASE_URL) {
@@ -273,13 +275,15 @@ async function migrate(client) {
     filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
   const applied = new Set((await client.query("SELECT filename FROM schema_migrations")).rows.map((row) => row.filename));
-  const files = readdirSync(join(dbDir, "migrations")).filter((file) => file.endsWith(".sql")).sort();
+  const files = readdirSync(join(dbDir, "migrations")).filter((file) => file.endsWith(".sql"));
+  if (activateStoryRecords) files.push(storyActivation);
+  files.sort();
   let ran = 0;
   for (const file of files) {
     if (applied.has(file)) continue;
     let recovered = false;
     try {
-      const sql = transactionBody(read("migrations", file), file);
+      const sql = transactionBody(read(file === storyActivation ? "release-migrations" : "migrations", file), file);
       await transaction(client, async () => {
         recovered = await recoverGradeHistory(client, file, sql);
         if (!recovered && applied.size === 0 && alreadyThere[file]) {

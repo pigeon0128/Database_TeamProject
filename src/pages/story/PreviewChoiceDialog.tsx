@@ -37,7 +37,7 @@ export function PreviewChoiceDialog({ currentImageKey, newImage, guideUrl, onCho
           <span aria-hidden="true" className="self-center text-2xl font-black text-ink-muted">→</span>
           <Thumb src={newImage} guideUrl={guideUrl} label="새로 완성한 그림" highlight />
         </div>
-        <p className="mt-4 text-xs font-medium text-ink-muted">예를 누르면 마이룸에도 새 그림이 걸려요. 리더보드에는 점수가 가장 높은 그림이 보여요.</p>
+        <p className="mt-4 text-xs font-medium text-ink-muted">예를 누르면 마이룸에도 새 그림이 걸려요.</p>
         <div className="mt-5 flex gap-2">
           <button
             type="button"

@@ -3,6 +3,7 @@
 // - loadSceneAssets: 위 이미지 + 채점용 마스크 (그리기 화면)
 // - loadSceneRegions: 색칠할 구역 (그리기 화면)
 // - renderDraftPreview: 그리던 그림을 그리기 화면처럼 겹친 미리보기 (장면 고르기 화면의 "이어 그리기" 카드)
+// - renderArtworkPreview: 완료해서 저장한 그림을 밑그림 위에 겹친 미리보기 (장면 고르기 화면의 완료한 장면 카드)
 import type { Scene } from "../../data/scenes";
 import { loadBrushTextures } from "./brushPatterns";
 import { makeTracedExample, prepareGuide } from "./guideImage";
@@ -118,6 +119,30 @@ export async function renderDraftPreview(scene: Scene, strokes: (Stroke | PaintS
   const penCtx = pen.getContext("2d")!;
   for (const s of strokes) if (s.type === "stroke") drawStroke(penCtx, s);
   ctx.drawImage(pen, 0, 0);
+  return toUrl(out);
+}
+
+/**
+ * 완료한 그림 미리보기: 흰 바탕 → 밑그림 → 저장한 그림(색칠 + 펜 선, 투명 배경 PNG) 순서로 겹친 이미지 주소.
+ * 저장한 그림에는 밑그림이 없으므로 리더보드처럼 밑그림 위에 겹친다.
+ * artworkSrc: 저장한 그림 주소 (artworkUrl). guideOpacity: 밑그림 진하기 (0~1). 다 쓰면 URL.revokeObjectURL 로 놓아준다.
+ */
+export async function renderArtworkPreview(scene: Scene, artworkSrc: string, guideOpacity: number) {
+  const { width, height } = scene;
+  const [guide, artwork] = await Promise.all([
+    guideOpacity > 0 ? loadScenePreview(scene).then((p) => loadImage(p.guideUrl)) : null,
+    loadImage(artworkSrc),
+  ]);
+  const out = makeCanvas(width, height);
+  const ctx = out.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  if (guide) {
+    ctx.globalAlpha = guideOpacity;
+    ctx.drawImage(guide, 0, 0, width, height);
+    ctx.globalAlpha = 1;
+  }
+  ctx.drawImage(artwork, 0, 0, width, height);
   return toUrl(out);
 }
 

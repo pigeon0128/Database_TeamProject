@@ -43,4 +43,31 @@ SELECT user_id, drawing_id
 FROM v_best_saved_artworks
 WHERE is_complete;
 
+-- 최고 점수 저장 작품: 그림이 저장된 기록 중 리더보드 순서로 첫 기록 (점수↓ 시간↑ 완료시각↑ 기록ID↑).
+-- 서버는 이 기록의 그림 파일도 남기므로(routes/records.js) 리더보드 최고 기록의 그림과 같다.
+-- 마이룸 갤러리와 도감의 "최고 n점"이 쓴다. (대표 작품 v_best_saved_artworks 는 가장 최근에 완성한 그림이라 다를 수 있다)
+CREATE VIEW v_top_saved_artworks AS
+SELECT record_id, user_id, drawing_id, similarity_score, duration_ms, played_at, image_key
+FROM (
+    SELECT p.record_id, p.user_id, p.drawing_id, p.similarity_score, p.duration_ms, p.played_at, a.image_key,
+           row_number() OVER (
+               PARTITION BY p.user_id, p.drawing_id
+               ORDER BY p.similarity_score DESC, p.duration_ms, p.played_at, p.record_id
+           ) AS attempt_rank
+    FROM play_records p JOIN user_artworks a USING (record_id)
+) AS attempts
+WHERE attempt_rank = 1;
+
+-- 마이룸 갤러리는 원래대로 최고 점수 그림을 건다 (031 의 정의에서 v_best_saved_artworks 만 바꾼다).
+CREATE OR REPLACE VIEW v_gallery_artworks AS
+SELECT saved.user_id, saved.drawing_id, NULL::bigint AS ai_artwork_id,
+       d.title, p.slug,
+       CASE WHEN p.drawing_id IS NULL THEN 'story' ELSE 'creature' END AS kind,
+       saved.image_key, d.chapter_id, d.drawing_order
+FROM v_top_saved_artworks saved JOIN drawings d USING (drawing_id)
+LEFT JOIN creature_profiles p USING (drawing_id)
+UNION ALL
+SELECT user_id, NULL, ai_artwork_id, title, NULL, 'ai', image_key, NULL, NULL
+FROM user_ai_artworks;
+
 COMMIT;

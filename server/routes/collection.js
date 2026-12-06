@@ -27,14 +27,7 @@ collectionRoutes.get("/", requireUser, async (req, res) => {
        JOIN drawings d ON d.drawing_id = p.drawing_id
        JOIN chapters c ON d.chapter_id = c.chapter_id
        LEFT JOIN v_best_saved_artworks ra ON d.drawing_id = ra.drawing_id AND ra.user_id = $1
-       LEFT JOIN LATERAL (
-            -- 최고 점수: 그림이 저장된 기록 중 리더보드 순서로 첫 기록 (대표 그림은 가장 최근 완성 그림이라 다를 수 있다)
-            SELECT p2.similarity_score, p2.duration_ms
-              FROM play_records p2 JOIN user_artworks a2 USING (record_id)
-             WHERE p2.user_id = $1 AND p2.drawing_id = d.drawing_id
-             ORDER BY p2.similarity_score DESC, p2.duration_ms, p2.played_at, p2.record_id
-             LIMIT 1
-       ) top ON true
+       LEFT JOIN v_top_saved_artworks top ON top.drawing_id = d.drawing_id AND top.user_id = $1
       ORDER BY c.chapter_order, d.drawing_order`,
     [req.userId],
   );

@@ -1,16 +1,17 @@
 // 스토리 장면 고르기 화면 (#/story). scenes.ts의 장면들을 완성 예시 미리보기 카드로 보여 주고,
 // 누르면 그 장면의 그리기 화면(#/story/<id>)으로 이동한다. 그리던 그림이 저장된 장면은 "이어 그리기"로 표시하고,
 // 미리보기에 선화 대신 그리던 그림을 그리기 화면처럼(밑그림 위에) 보여 준다.
-// 완료해서 저장한 그림이 있는 장면은 (그리던 그림이 없으면) 대표 그림(가장 최근에 완성한 그림)을 밑그림 위에 겹쳐 보여 준다.
+// 완료해서 저장한 그림이 있는 장면은 대표 그림(가장 최근에 완성한 그림)을 밑그림 위에 겹쳐 보여 준다.
+// 완료해도 이어 그리기 저장본은 남으므로, 완료한 뒤 이어서 더 그렸으면 그리던 그림을 보여 준다 (더 나중 것).
 // 미리보기 만들기는 도감 화면과 같이 쓴다 (lib/drawing/useMyDrawingPreviews.ts).
 // 미리보기 오른쪽 위의 별: 완성한 장면은 노란 별, 아직이면 빈 별 (둘 다 GET /api/drawings/mine).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import CompletionStar from "../components/CompletionStar";
 import PageLayout from "../components/PageLayout";
 import { api } from "../lib/api";
 import { scenes, storyChapters, type Scene } from "../data/scenes";
 import { loadScenePreview } from "../lib/drawing/sceneAssets";
-import { draftKeyOf, useMyDrawingPreviews } from "../lib/drawing/useMyDrawingPreviews";
+import { draftKeyOf, useMyDrawingPreviews, type MyArtworkRef } from "../lib/drawing/useMyDrawingPreviews";
 import { navigate } from "../router";
 
 const chapterTabs = [
@@ -23,8 +24,8 @@ const chapterTabs = [
 
 type ChapterTabId = (typeof chapterTabs)[number]["id"];
 
-/** 내 대표 작품: 그림 ID → 저장한 그림 경로와 완성 여부 */
-type MyArtwork = { imageKey: string; complete: boolean };
+/** 내 대표 작품: 그림 ID → 저장한 그림 경로·완료 시각과 완성 여부 */
+type MyArtwork = MyArtworkRef & { complete: boolean };
 /** 마지막으로 불러온 내 대표 작품 (다시 들어왔을 때 별과 그림을 바로 보여 주려고) */
 let lastArtworks = new Map<number, MyArtwork>();
 
@@ -97,12 +98,11 @@ export default function StorySelectPage() {
   const [artworks, setArtworks] = useState<Map<number, MyArtwork>>(lastArtworks);
   useEffect(() => {
     api.myArtworks().then((r) => {
-      lastArtworks = new Map(r.artworks.map((a) => [a.drawingId, { imageKey: a.imageKey, complete: a.complete }]));
+      lastArtworks = new Map(r.artworks.map((a) => [a.drawingId, { imageKey: a.imageKey, playedAt: Date.parse(a.playedAt), complete: a.complete }]));
       setArtworks(lastArtworks);
     }, () => {});
   }, []);
-  const artworkKeys = useMemo(() => new Map([...artworks].map(([id, a]) => [id, a.imageKey])), [artworks]);
-  const { drafts, preview } = useMyDrawingPreviews(scenes, artworkKeys);
+  const { drafts, preview } = useMyDrawingPreviews(scenes, artworks);
 
   const chapterGroups = storyChapters
     .map((chapter) => ({ ...chapter, scenes: scenes.filter((scene) => scene.chapter === chapter.id) }))

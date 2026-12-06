@@ -1,13 +1,14 @@
 // 도감 생물 그리기 화면 (#/creatures). 도감 정보와 내 수집 현황을 DB(GET /api/collection)에서 받아
 // 동물·식물·무생물별 카드로 보여 준다. 카드 미리보기는 스토리 장면 카드와 같은 순서로 내 그림을 보여 준다:
-// 그리던 그림(이어 그리기) → 완료해서 저장한 대표 그림(가장 최근에 완성한 그림, 없으면 최고 기록) → 밑그림 (lib/drawing/useMyDrawingPreviews.ts).
+// 그리던 그림(이어 그리기)과 완료해서 저장한 대표 그림(가장 최근에 완성한 그림, 없으면 최고 기록) 중 더 나중 것, 둘 다 없으면 밑그림
+// (lib/drawing/useMyDrawingPreviews.ts, 대표 그림은 GET /api/drawings/mine).
 // 수집(완성)한 생물은 "수집 완료" 도장을 찍는다.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../auth";
 import PageLayout from "../../components/PageLayout";
 import { CATEGORY_LABELS, creatureGuide, creatureScenes, findCreatureScene, localCreatureCatalog, type CreatureCategory } from "../../data/creatures";
 import { api, ApiError, type CreatureEntry } from "../../lib/api";
-import { draftKeyOf, useMyDrawingPreviews } from "../../lib/drawing/useMyDrawingPreviews";
+import { draftKeyOf, useMyDrawingPreviews, type MyArtworkRef } from "../../lib/drawing/useMyDrawingPreviews";
 import { formatScore } from "../../lib/format";
 import { navigate } from "../../router";
 
@@ -78,12 +79,15 @@ export default function CreatureListPage() {
   }, [expire]);
 
   const collected = creatures?.filter((c) => c.collected).length ?? 0;
-  // 내 대표 그림 경로 (도감 API 가 수집 여부와 관계없이 대표 그림을 준다)
-  const artworkKeys = useMemo(
-    () => new Map((creatures ?? []).flatMap((c) => (c.imageKey ? [[c.drawingId, c.imageKey] as const] : []))),
-    [creatures],
-  );
-  const { drafts, preview } = useMyDrawingPreviews(creatureScenes, artworkKeys);
+  // 내 대표 그림 (경로와 완료 시각. 못 불러오면 밑그림만 보여 준다)
+  const [artworks, setArtworks] = useState<Map<number, MyArtworkRef>>(new Map());
+  useEffect(() => {
+    api.myArtworks().then(
+      (r) => setArtworks(new Map(r.artworks.map((a) => [a.drawingId, { imageKey: a.imageKey, playedAt: Date.parse(a.playedAt) }]))),
+      () => {},
+    );
+  }, []);
+  const { drafts, preview } = useMyDrawingPreviews(creatureScenes, artworks);
   const cardPreview = (c: CreatureEntry) => {
     const scene = findCreatureScene(c.slug);
     return { myPreview: scene ? preview(scene) : null, inProgress: !!scene && drafts.has(draftKeyOf(scene)) };

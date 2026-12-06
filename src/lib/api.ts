@@ -173,9 +173,9 @@ export const api = {
   drawings: () => request<{ drawings: Drawing[]; gradeLeaderboardEnabled?: boolean }>("GET", "/drawings"),
   /**
    * 그림마다 내 대표 작품 (완료해서 저장된 그림, 경로는 artworkUrl 로).
-   * complete: 일치율 80% 이상 또는 색칠 90% 이상으로 완성했는지
+   * complete: 일치율 80% 이상 또는 색칠 90% 이상으로 완성했는지. playedAt: 그 기록을 완료한 시각
    */
-  myArtworks: () => request<{ artworks: { drawingId: number; imageKey: string; complete: boolean }[] }>("GET", "/drawings/mine"),
+  myArtworks: () => request<{ artworks: { drawingId: number; imageKey: string; complete: boolean; playedAt: string }[] }>("GET", "/drawings/mine"),
   /** 내 셀과 색칠하기 특수 브러쉬 목록 (순서대로, 산 것인지 함께) */
   specialBrushes: () => request<BrushState>("GET", "/brushes"),
   /** 특수 브러쉬를 셀로 산다. 셀이 부족하거나 이미 샀으면 400. 산 뒤의 셀과 목록을 돌려준다 */

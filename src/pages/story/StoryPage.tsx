@@ -94,7 +94,7 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
   const catalogBlocked = requiresActiveCatalog && scene.drawingId !== undefined && catalogStatus !== "active"
     ? CATALOG_BLOCKED_REASONS[catalogStatus]
     : null;
-  const record = useRecordSubmission(catalogBlocked ? undefined : scene.drawingId, requiresActiveCatalog ? draft.finish : undefined);
+  const record = useRecordSubmission(catalogBlocked ? undefined : scene.drawingId);
   const { expire } = useAuth();
 
   useEffect(() => {
@@ -117,14 +117,15 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
     if (url) downloadImage(url, `${scene.title}${withGuide ? "-밑그림포함" : ""}.png`);
   };
 
-  /** 완료: 마지막 획까지 반영된 점수로 기록과 그림을 저장한다. 다 그린 그림이므로 이어 그리기용 저장본은 지운다. */
+  /** 완료: 마지막 획까지 반영된 점수로 기록과 그림을 저장한다. 이어 그리기용 저장본은 남겨 두어 완료한 뒤에도 이어 그릴 수 있다. */
   const complete = () => {
     if (blockedReason || record.submission) return;
     const latest = scoring.scoreNow();
     // 밑그림 없이 칠한 색과 그린 선만 저장한다 (리더보드에서 밑그림 위에 겹쳐 볼 수 있게)
     const artwork = canvasRef.current?.exportDrawing() ?? null;
     if (requiresActiveCatalog && !artwork) return;
-    if (!requiresActiveCatalog) draft.finish();
+    // 완료해도 그리던 그림은 지우지 않고 바로 저장해 둔다 (나중에 이어 그릴 수 있게)
+    draft.saveNow();
     record.submit(latest.exactScore, canvasRef.current?.fillPercent() ?? null, artwork);
   };
 

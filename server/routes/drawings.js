@@ -9,12 +9,15 @@ export const drawingRoutes = Router();
 
 // 대표 작품: 완성 그림이 저장된 기록 중 그림마다 하나 (v_best_saved_artworks, 완성한 기록 먼저).
 // complete: DB 공통 완성 기준(일치율 80 이상 또는 색칠 90% 이상)을 넘었는지. v_completed_drawings 와 같은 기준이다.
+// playedAt: 그 기록을 완료한 시각 (카드 미리보기가 이어 그리던 그림과 어느 쪽이 더 나중인지 비교한다).
 drawingRoutes.get("/mine", requireUser, async (req, res) => {
   const { rows } = await pool.query(
-    "SELECT drawing_id, image_key, is_complete FROM v_best_saved_artworks WHERE user_id = $1 ORDER BY drawing_id",
+    "SELECT drawing_id, image_key, is_complete, played_at FROM v_best_saved_artworks WHERE user_id = $1 ORDER BY drawing_id",
     [req.userId],
   );
-  res.json({ artworks: rows.map((r) => ({ drawingId: Number(r.drawing_id), imageKey: r.image_key, complete: r.is_complete })) });
+  res.json({
+    artworks: rows.map((r) => ({ drawingId: Number(r.drawing_id), imageKey: r.image_key, complete: r.is_complete, playedAt: r.played_at })),
+  });
 });
 
 drawingRoutes.get("/", async (_req, res) => {

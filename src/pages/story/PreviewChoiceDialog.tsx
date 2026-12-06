@@ -1,7 +1,7 @@
 // 그림을 완성했을 때 뜨는 "미리보기를 이 그림으로 바꿀까요?" 창.
 // 이미 내 미리보기 그림이 있을 때만 뜬다 (처음 완성이면 묻지 않고 바로 미리보기가 된다, StoryPage).
-// 예: 미리보기·완성 별·도감 수집 완료가 새 그림을 따른다. 아니요: 이전 그림을 그대로 둔다.
-// 리더보드·마이룸·"최고 n점"은 답과 상관없이 점수가 가장 높은 그림을 보여 준다.
+// 예: 미리보기·완성 별·도감 수집 완료·마이룸 갤러리가 새 그림을 따른다. 아니요: 이전 그림을 그대로 둔다.
+// 리더보드와 도감 "최고 n점"은 답과 상관없이 점수가 가장 높은 그림을 보여 준다.
 import { artworkUrl } from "../../lib/api";
 
 type Props = {
@@ -37,7 +37,7 @@ export function PreviewChoiceDialog({ currentImageKey, newImage, guideUrl, onCho
           <span aria-hidden="true" className="self-center text-2xl font-black text-ink-muted">→</span>
           <Thumb src={newImage} guideUrl={guideUrl} label="새로 완성한 그림" highlight />
         </div>
-        <p className="mt-4 text-xs font-medium text-ink-muted">리더보드와 마이룸에는 점수가 가장 높은 그림이 보여요.</p>
+        <p className="mt-4 text-xs font-medium text-ink-muted">예를 누르면 마이룸에도 새 그림이 걸려요. 리더보드에는 점수가 가장 높은 그림이 보여요.</p>
         <div className="mt-5 flex gap-2">
           <button
             type="button"

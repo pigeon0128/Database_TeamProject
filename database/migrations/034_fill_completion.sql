@@ -17,7 +17,7 @@ CREATE FUNCTION is_drawing_complete(score numeric, fill numeric) RETURNS boolean
 LANGUAGE SQL IMMUTABLE PARALLEL SAFE
 RETURN score >= drawing_completion_score() OR COALESCE(fill >= drawing_fill_completion_pct(), false);
 
--- 저장 작품 대표 (장면 카드 미리보기·별, 도감 수집 완료, 완성 작품 수, 마이룸 갤러리가 보여 주는 그림):
+-- 저장 작품 대표 (장면 카드 미리보기·별, 도감 수집 완료, 완성 작품 수, 마이룸 갤러리(031 v_gallery_artworks)가 보여 주는 그림):
 --   완성한 기록이 있으면 그중 가장 최근에 완성한 기록. 다시 그려서 또 완성하면 새 그림으로 바뀐다.
 --   완성한 기록이 없으면 리더보드와 같은 순서 (점수↓ 시간↑ 완료시각↑ 기록ID↑).
 -- 서버(routes/records.js 의 representativeOrder)가 같은 순서로 그림 파일을 남긴다.
@@ -45,7 +45,7 @@ WHERE is_complete;
 
 -- 최고 점수 저장 작품: 그림이 저장된 기록 중 리더보드 순서로 첫 기록 (점수↓ 시간↑ 완료시각↑ 기록ID↑).
 -- 서버는 이 기록의 그림 파일도 남기므로(routes/records.js) 리더보드 최고 기록의 그림과 같다.
--- 마이룸 갤러리와 도감의 "최고 n점"이 쓴다. (대표 작품 v_best_saved_artworks 는 가장 최근에 완성한 그림이라 다를 수 있다)
+-- 도감의 "최고 n점"이 쓴다. (대표 작품 v_best_saved_artworks 는 가장 최근에 완성한 그림이라 다를 수 있다)
 CREATE VIEW v_top_saved_artworks AS
 SELECT record_id, user_id, drawing_id, similarity_score, duration_ms, played_at, image_key
 FROM (
@@ -57,17 +57,5 @@ FROM (
     FROM play_records p JOIN user_artworks a USING (record_id)
 ) AS attempts
 WHERE attempt_rank = 1;
-
--- 마이룸 갤러리는 원래대로 최고 점수 그림을 건다 (031 의 정의에서 v_best_saved_artworks 만 바꾼다).
-CREATE OR REPLACE VIEW v_gallery_artworks AS
-SELECT saved.user_id, saved.drawing_id, NULL::bigint AS ai_artwork_id,
-       d.title, p.slug,
-       CASE WHEN p.drawing_id IS NULL THEN 'story' ELSE 'creature' END AS kind,
-       saved.image_key, d.chapter_id, d.drawing_order
-FROM v_top_saved_artworks saved JOIN drawings d USING (drawing_id)
-LEFT JOIN creature_profiles p USING (drawing_id)
-UNION ALL
-SELECT user_id, NULL, ai_artwork_id, title, NULL, 'ai', image_key, NULL, NULL
-FROM user_ai_artworks;
 
 COMMIT;

@@ -1,16 +1,16 @@
 // 스토리 장면 고르기 화면 (#/story). scenes.ts의 장면들을 완성 예시 미리보기 카드로 보여 주고,
 // 누르면 그 장면의 그리기 화면(#/story/<id>)으로 이동한다. 그리던 그림이 저장된 장면은 "이어 그리기"로 표시하고,
 // 미리보기에 선화 대신 그리던 그림을 그리기 화면처럼(밑그림 위에) 보여 준다.
-// 완료해서 저장한 그림이 있는 장면은 (그리던 그림이 없으면) 그 그림을 밑그림 위에 겹쳐 보여 준다.
+// 완료해서 저장한 그림이 있는 장면은 (그리던 그림이 없으면) 대표 그림(가장 최근에 완성한 그림)을 밑그림 위에 겹쳐 보여 준다.
+// 미리보기 만들기는 도감 화면과 같이 쓴다 (lib/drawing/useMyDrawingPreviews.ts).
 // 미리보기 오른쪽 위의 별: 완성한 장면은 노란 별, 아직이면 빈 별 (둘 다 GET /api/drawings/mine).
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import CompletionStar from "../components/CompletionStar";
 import PageLayout from "../components/PageLayout";
-import { api, artworkUrl } from "../lib/api";
+import { api } from "../lib/api";
 import { scenes, storyChapters, type Scene } from "../data/scenes";
-import { draftKeys, loadDraft } from "../lib/drawingDraft";
-import { loadScenePreview, renderArtworkPreview, renderDraftPreview } from "../lib/drawing/sceneAssets";
-import { useSavedSetting } from "../lib/userSettings";
+import { loadScenePreview } from "../lib/drawing/sceneAssets";
+import { draftKeyOf, useMyDrawingPreviews } from "../lib/drawing/useMyDrawingPreviews";
 import { navigate } from "../router";
 
 const chapterTabs = [
@@ -23,78 +23,10 @@ const chapterTabs = [
 
 type ChapterTabId = (typeof chapterTabs)[number]["id"];
 
-/**
- * 그리던 그림 미리보기 캐시 (장면 id → 미리보기). 챕터를 바꾸거나 화면을 떠났다 와도 다시 만들지 않고 바로 보여 준다.
- * sig(저장 시각과 밑그림 진하기)가 바뀌었을 때만 새로 만들고, 그동안은 이전 미리보기를 그대로 보여 준다.
- */
-const draftPreviewCache = new Map<string, { sig: string; url: string | null; pending: Promise<string | null> | null }>();
-/** 마지막으로 불러온 그리던 그림 목록 (다시 들어왔을 때 "이어 그리기" 표시를 바로 보여 주려고) */
-let lastDrafts = new Map<string, number>();
 /** 내 대표 작품: 그림 ID → 저장한 그림 경로와 완성 여부 */
 type MyArtwork = { imageKey: string; complete: boolean };
 /** 마지막으로 불러온 내 대표 작품 (다시 들어왔을 때 별과 그림을 바로 보여 주려고) */
 let lastArtworks = new Map<number, MyArtwork>();
-
-/**
- * 완료한 그림 미리보기 캐시 (장면 id → 미리보기). sig(그림 경로와 밑그림 진하기)가 바뀔 때만 새로 만든다.
- * 다시 완료해서 대표 그림이 바뀌면 경로가 바뀌므로 새로 만든다.
- */
-const artworkPreviewCache = new Map<string, { sig: string; url: Promise<string | null> }>();
-
-function loadArtworkPreview(scene: Scene, imageKey: string, guideOpacity: number) {
-  const sig = `${imageKey}|${guideOpacity}`;
-  const previous = artworkPreviewCache.get(scene.id);
-  if (previous?.sig === sig) return previous.url;
-  previous?.url.then((url) => url && URL.revokeObjectURL(url));
-  const url = renderArtworkPreview(scene, artworkUrl(imageKey), guideOpacity).catch(() => {
-    // 실패하면 다음에 다시 시도한다
-    if (artworkPreviewCache.get(scene.id)?.sig === sig) artworkPreviewCache.delete(scene.id);
-    return null;
-  });
-  artworkPreviewCache.set(scene.id, { sig, url });
-  return url;
-}
-
-function loadDraftPreview(scene: Scene, savedAt: number, guideOpacity: number): Promise<string | null> {
-  const sig = `${savedAt}|${guideOpacity}`;
-  const previous = draftPreviewCache.get(scene.id);
-  if (previous?.sig === sig) return previous.pending ?? Promise.resolve(previous.url);
-  const entry = { sig, url: previous?.url ?? null, pending: null as Promise<string | null> | null };
-  entry.pending = loadDraft(`story:${scene.id}`)
-    .then((draft) => (draft ? renderDraftPreview(scene, draft.strokes, guideOpacity) : null))
-    .then(
-      (url) => {
-        // 그사이 더 새 요청이 들어왔으면 이 결과는 버린다
-        if (draftPreviewCache.get(scene.id) !== entry) {
-          if (url) URL.revokeObjectURL(url);
-          return entry.url;
-        }
-        if (entry.url && entry.url !== url) URL.revokeObjectURL(entry.url);
-        entry.url = url;
-        entry.pending = null;
-        return url;
-      },
-      (error) => {
-        // 실패하면 다음에 다시 시도한다 (이전 미리보기는 남겨 둔다)
-        if (draftPreviewCache.get(scene.id) === entry) {
-          if (previous) draftPreviewCache.set(scene.id, { ...previous, pending: null });
-          else draftPreviewCache.delete(scene.id);
-        }
-        throw error;
-      },
-    );
-  draftPreviewCache.set(scene.id, entry);
-  return entry.pending;
-}
-
-/** 다 그렸거나 지운 그림의 미리보기는 놓아준다 */
-function forgetDraftPreviews(keep: Map<string, number>) {
-  for (const [id, entry] of draftPreviewCache) {
-    if (keep.has(`story:${id}`)) continue;
-    if (entry.url) URL.revokeObjectURL(entry.url);
-    draftPreviewCache.delete(id);
-  }
-}
 
 /** 선화 미리보기 캐시 (새 챕터 장면은 이미지 주소가 바로 있으므로 처음부터 보여 준다) */
 const examplePreviewCache = new Map<string, string>();
@@ -104,13 +36,11 @@ type SceneCardProps = {
   index: number;
   inProgress: boolean;
   complete: boolean;
-  /** 그리던 그림 미리보기 (있으면 가장 먼저 보여 준다) */
-  draftPreview: string | null;
-  /** 완료해서 저장한 그림 미리보기 (그리던 그림이 없을 때 보여 준다) */
-  artworkPreview: string | null;
+  /** 내 그림 미리보기 (그리던 그림 또는 완료한 그림). 없으면 처음 미리보기를 보여 준다 */
+  myPreview: { url: string; kind: "draft" | "artwork" } | null;
 };
 
-function SceneCard({ scene, index, inProgress, complete, draftPreview, artworkPreview }: SceneCardProps) {
+function SceneCard({ scene, index, inProgress, complete, myPreview }: SceneCardProps) {
   const [preview, setPreview] = useState<string | null>(() => examplePreviewCache.get(scene.id) ?? scene.example ?? null);
 
   useEffect(() => {
@@ -129,7 +59,7 @@ function SceneCard({ scene, index, inProgress, complete, draftPreview, artworkPr
     };
   }, [scene, preview]);
 
-  const shown = draftPreview ?? artworkPreview ?? preview;
+  const shown = myPreview?.url ?? preview;
 
   return (
     <button
@@ -139,7 +69,7 @@ function SceneCard({ scene, index, inProgress, complete, draftPreview, artworkPr
     >
       <span className="relative block overflow-hidden bg-sky-haze" style={{ aspectRatio: `${scene.width} / ${scene.height}` }}>
         {shown ? (
-          <img src={shown} alt={draftPreview ? `${scene.title} 그리던 그림` : artworkPreview ? `${scene.title} 내가 완료한 그림` : `${scene.title} 완성 예시`} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+          <img src={shown} alt={myPreview?.kind === "draft" ? `${scene.title} 그리던 그림` : myPreview ? `${scene.title} 내가 완료한 그림` : `${scene.title} 완성 예시`} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
         ) : (
           <span className="flex h-full items-center justify-center text-sm font-bold text-ink-muted">미리보기 만드는 중…</span>
         )}
@@ -163,8 +93,6 @@ function SceneCard({ scene, index, inProgress, complete, draftPreview, artworkPr
 
 export default function StorySelectPage() {
   const [selectedChapter, setSelectedChapter] = useState<ChapterTabId>("ch1");
-  // 그리던 그림이 DB에 있는 장면들 (한 번에 불러온다. 못 불러오면 표시만 안 할 뿐 그리기에는 지장 없다)
-  const [drafts, setDrafts] = useState<Map<string, number>>(lastDrafts);
   // 내 대표 작품 (못 불러오면 완성 예시와 빈 별로 둔다)
   const [artworks, setArtworks] = useState<Map<number, MyArtwork>>(lastArtworks);
   useEffect(() => {
@@ -173,51 +101,8 @@ export default function StorySelectPage() {
       setArtworks(lastArtworks);
     }, () => {});
   }, []);
-  useEffect(() => {
-    draftKeys().then((next) => {
-      lastDrafts = next;
-      forgetDraftPreviews(next);
-      setDrafts(next);
-    }, () => {});
-  }, []);
-
-  // 그리던 그림 미리보기는 챕터와 상관없이 모든 장면을 미리 만들어 둔다 (챕터를 바꿔도 기다리지 않게)
-  const [showGuide] = useSavedSetting("guideVisible");
-  const [guideOpacityPct] = useSavedSetting("guideOpacity");
-  const guideOpacity = showGuide ? guideOpacityPct / 100 : 0;
-  const [draftPreviews, setDraftPreviews] = useState<Map<string, string | null>>(
-    () => new Map([...draftPreviewCache].map(([id, entry]) => [id, entry.url])),
-  );
-  useEffect(() => {
-    let cancelled = false;
-    for (const scene of scenes) {
-      const savedAt = drafts.get(`story:${scene.id}`);
-      if (savedAt === undefined) continue;
-      loadDraftPreview(scene, savedAt, guideOpacity).then(
-        (url) => !cancelled && setDraftPreviews((prev) => (prev.get(scene.id) === url ? prev : new Map(prev).set(scene.id, url))),
-        () => {},
-      );
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [drafts, guideOpacity]);
-
-  // 완료한 그림 미리보기 (그리던 그림이 없는 장면만)
-  const [artworkPreviews, setArtworkPreviews] = useState<Map<string, string | null>>(new Map());
-  useEffect(() => {
-    let cancelled = false;
-    for (const scene of scenes) {
-      const artwork = scene.drawingId === undefined ? undefined : artworks.get(scene.drawingId);
-      if (!artwork || drafts.has(`story:${scene.id}`)) continue;
-      loadArtworkPreview(scene, artwork.imageKey, guideOpacity).then(
-        (url) => !cancelled && setArtworkPreviews((prev) => (prev.get(scene.id) === url ? prev : new Map(prev).set(scene.id, url))),
-      );
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [artworks, drafts, guideOpacity]);
+  const artworkKeys = useMemo(() => new Map([...artworks].map(([id, a]) => [id, a.imageKey])), [artworks]);
+  const { drafts, preview } = useMyDrawingPreviews(scenes, artworkKeys);
 
   const chapterGroups = storyChapters
     .map((chapter) => ({ ...chapter, scenes: scenes.filter((scene) => scene.chapter === chapter.id) }))
@@ -291,10 +176,9 @@ export default function StorySelectPage() {
                   key={scene.id}
                   scene={scene}
                   index={index}
-                  inProgress={drafts.has(`story:${scene.id}`)}
+                  inProgress={drafts.has(draftKeyOf(scene))}
                   complete={scene.drawingId !== undefined && (artworks.get(scene.drawingId)?.complete ?? false)}
-                  draftPreview={drafts.has(`story:${scene.id}`) ? (draftPreviews.get(scene.id) ?? null) : null}
-                  artworkPreview={drafts.has(`story:${scene.id}`) ? null : (artworkPreviews.get(scene.id) ?? null)}
+                  myPreview={preview(scene)}
                 />
               ))}
             </div>

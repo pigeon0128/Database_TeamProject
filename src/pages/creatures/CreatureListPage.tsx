@@ -1,10 +1,13 @@
 // 도감 생물 그리기 화면 (#/creatures). 도감 정보와 내 수집 현황을 DB(GET /api/collection)에서 받아
-// 동물·식물·무생물별 카드로 보여 준다. 수집한 생물은 내 대표 작품을 밑그림 위에 겹쳐 보여 준다.
-import { useEffect, useState } from "react";
+// 동물·식물·무생물별 카드로 보여 준다. 카드 미리보기는 스토리 장면 카드와 같은 순서로 내 그림을 보여 준다:
+// 그리던 그림(이어 그리기) → 완료해서 저장한 대표 그림(가장 최근에 완성한 그림, 없으면 최고 기록) → 밑그림 (lib/drawing/useMyDrawingPreviews.ts).
+// 수집(완성)한 생물은 "수집 완료" 도장을 찍는다.
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../auth";
 import PageLayout from "../../components/PageLayout";
-import { CATEGORY_LABELS, creatureGuide, localCreatureCatalog, type CreatureCategory } from "../../data/creatures";
-import { api, ApiError, artworkUrl, type CreatureEntry } from "../../lib/api";
+import { CATEGORY_LABELS, creatureGuide, creatureScenes, findCreatureScene, localCreatureCatalog, type CreatureCategory } from "../../data/creatures";
+import { api, ApiError, type CreatureEntry } from "../../lib/api";
+import { draftKeyOf, useMyDrawingPreviews } from "../../lib/drawing/useMyDrawingPreviews";
 import { formatScore } from "../../lib/format";
 import { navigate } from "../../router";
 
@@ -21,7 +24,9 @@ const LOCAL_CREATURES: CreatureEntry[] = localCreatureCatalog.map((creature) => 
   bestDurationMs: null,
 }));
 
-function CreatureCard({ creature }: { creature: CreatureEntry }) {
+type MyPreview = { url: string; kind: "draft" | "artwork" } | null;
+
+function CreatureCard({ creature, myPreview, inProgress }: { creature: CreatureEntry; myPreview: MyPreview; inProgress: boolean }) {
   const guide = creatureGuide(creature.slug);
   return (
     <button
@@ -29,11 +34,16 @@ function CreatureCard({ creature }: { creature: CreatureEntry }) {
       onClick={() => navigate(`/creatures/${creature.slug}`)}
       className="group overflow-hidden rounded-3xl border border-white/90 bg-white/80 text-left shadow-card transition hover:-translate-y-0.5 hover:bg-white hover:shadow-card-hover focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-sky-deep"
     >
-      {/* 밑그림 비율이 저마다 달라서 남는 칸은 밑그림 바탕과 같은 회색으로 (수집한 그림은 흐린 밑그림 위에 그림이 잘 보이게 흰색) */}
-      <span className={`relative block ${creature.collected ? "bg-white" : "bg-[#b6b6b6]"}`} style={{ aspectRatio: "4 / 3" }}>
-        {guide && <img src={guide} alt="" className={`absolute inset-0 h-full w-full object-contain ${creature.collected ? "opacity-30" : ""}`} />}
-        {creature.collected && creature.imageKey && (
-          <img src={artworkUrl(creature.imageKey)} alt={`내가 그린 ${creature.name}`} className="absolute inset-0 h-full w-full object-contain" />
+      {/* 밑그림 비율이 저마다 달라서 남는 칸은 밑그림 바탕과 같은 회색으로 (내 그림 미리보기는 흰 바탕 위에 그려지므로 흰색) */}
+      <span className={`relative block ${myPreview ? "bg-white" : "bg-[#b6b6b6]"}`} style={{ aspectRatio: "4 / 3" }}>
+        {myPreview ? (
+          <img
+            src={myPreview.url}
+            alt={myPreview.kind === "draft" ? `그리던 ${creature.name}` : `내가 그린 ${creature.name}`}
+            className="absolute inset-0 h-full w-full object-contain"
+          />
+        ) : (
+          guide && <img src={guide} alt="" className="absolute inset-0 h-full w-full object-contain" />
         )}
         {creature.collected && (
           <span className="absolute right-2 top-2 rotate-6 rounded-full border-2 border-emerald-600 bg-white/90 px-2 py-0.5 text-[11px] font-black text-emerald-700">
@@ -44,7 +54,7 @@ function CreatureCard({ creature }: { creature: CreatureEntry }) {
       <span className="flex items-center justify-between gap-2 px-3 py-2">
         <strong className="truncate text-sm font-extrabold">{creature.name}</strong>
         <span className="shrink-0 text-xs font-bold text-ink-muted">
-          {creature.collected && creature.bestScore !== null ? `${formatScore(creature.bestScore)}점` : "그리기 →"}
+          {inProgress ? "이어 그리기 →" : creature.collected && creature.bestScore !== null ? `${formatScore(creature.bestScore)}점` : "그리기 →"}
         </span>
       </span>
     </button>
@@ -68,6 +78,16 @@ export default function CreatureListPage() {
   }, [expire]);
 
   const collected = creatures?.filter((c) => c.collected).length ?? 0;
+  // 내 대표 그림 경로 (도감 API 가 수집 여부와 관계없이 대표 그림을 준다)
+  const artworkKeys = useMemo(
+    () => new Map((creatures ?? []).flatMap((c) => (c.imageKey ? [[c.drawingId, c.imageKey] as const] : []))),
+    [creatures],
+  );
+  const { drafts, preview } = useMyDrawingPreviews(creatureScenes, artworkKeys);
+  const cardPreview = (c: CreatureEntry) => {
+    const scene = findCreatureScene(c.slug);
+    return { myPreview: scene ? preview(scene) : null, inProgress: !!scene && drafts.has(draftKeyOf(scene)) };
+  };
 
   return (
     <PageLayout title="도감 생물 그리기" wide>
@@ -122,7 +142,7 @@ export default function CreatureListPage() {
                 </h2>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                   {list.map((c) => (
-                    <CreatureCard key={c.slug} creature={c} />
+                    <CreatureCard key={c.slug} creature={c} {...cardPreview(c)} />
                   ))}
                 </div>
               </section>

@@ -1,6 +1,6 @@
 // 스토리 그리기의 타이머와 기록 저장.
 // 첫 획을 그을 때 타이머를 시작하고, 완료하면 점수·색칠 비율·걸린 시간·완성 그림을 기록(play_records, user_artworks)으로 저장한다.
-// 완성 그림은 이 기록이 대표 작품(완성한 기록 먼저, 그다음 점수순)이 됐을 때만 서버가 남긴다 (isBest).
+// isBest: 이 기록이 대표 작품(가장 최근에 완성한 그림, 완성한 그림이 없으면 최고 기록)이 됐는지. 장면 미리보기·별이 이 그림을 따른다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 

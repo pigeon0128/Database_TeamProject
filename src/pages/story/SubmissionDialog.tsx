@@ -38,7 +38,7 @@ export function SubmissionDialog({ submission, sceneTitle, drawingId, back, onRe
           (submission.isBest ? (
             <p className={`${submission.complete ? "mt-1" : "mt-5"} text-sm font-bold text-emerald-600`}>내 대표 작품이 됐어요. 그림도 저장했어요.</p>
           ) : (
-            <p className={`${submission.complete ? "mt-1" : "mt-5"} text-sm font-bold text-ink-muted`}>기록이 저장됐어요. 대표 작품보다 낮아서 그림은 대표 작품 그림을 그대로 둬요.</p>
+            <p className={`${submission.complete ? "mt-1" : "mt-5"} text-sm font-bold text-ink-muted`}>기록이 저장됐어요. 장면 미리보기와 별은 이전에 완성한 그림을 그대로 보여 줘요.</p>
           ))}
         {submission.status === "error" && (
           <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600">

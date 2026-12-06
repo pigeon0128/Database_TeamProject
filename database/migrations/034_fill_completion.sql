@@ -17,7 +17,10 @@ CREATE FUNCTION is_drawing_complete(score numeric, fill numeric) RETURNS boolean
 LANGUAGE SQL IMMUTABLE PARALLEL SAFE
 RETURN score >= drawing_completion_score() OR COALESCE(fill >= drawing_fill_completion_pct(), false);
 
--- 저장 작품 대표: 완성한 기록을 먼저, 그다음은 리더보드와 같은 순서 (점수↓ 시간↑ 완료시각↑ 기록ID↑).
+-- 저장 작품 대표 (장면 카드 미리보기·별, 도감 수집 완료, 완성 작품 수, 마이룸 갤러리가 보여 주는 그림):
+--   완성한 기록이 있으면 그중 가장 최근에 완성한 기록. 다시 그려서 또 완성하면 새 그림으로 바뀐다.
+--   완성한 기록이 없으면 리더보드와 같은 순서 (점수↓ 시간↑ 완료시각↑ 기록ID↑).
+-- 서버(routes/records.js 의 representativeOrder)가 같은 순서로 그림 파일을 남긴다.
 -- 출력 열은 그대로 두고 is_complete 를 끝에 더한다.
 CREATE OR REPLACE VIEW v_best_saved_artworks AS
 SELECT record_id, user_id, drawing_id, similarity_score, duration_ms, played_at, image_key, is_complete
@@ -27,6 +30,8 @@ FROM (
            row_number() OVER (
                PARTITION BY p.user_id, p.drawing_id
                ORDER BY is_drawing_complete(p.similarity_score, p.fill_pct) DESC,
+                        CASE WHEN is_drawing_complete(p.similarity_score, p.fill_pct) THEN p.played_at END DESC NULLS LAST,
+                        CASE WHEN is_drawing_complete(p.similarity_score, p.fill_pct) THEN p.record_id END DESC NULLS LAST,
                         p.similarity_score DESC, p.duration_ms, p.played_at, p.record_id
            ) AS attempt_rank
     FROM play_records p JOIN user_artworks a USING (record_id)

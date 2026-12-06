@@ -182,7 +182,8 @@ export const api = {
   buyBrush: (slug: string) => request<BrushState>("POST", `/brushes/${encodeURIComponent(slug)}/purchase`),
   /**
    * fillPct: 흰 선이 아닌 구역 중 색칠한 비율 (0~100, 색칠할 수 없는 화면이면 null).
-   * image: 완성 그림 (PNG data URL). 이번 기록이 대표 작품(완성한 기록 먼저, 그다음 점수순)이 될 때만 저장되고(isBest), 이전 그림은 지워진다.
+   * image: 완성 그림 (PNG data URL). 이번 기록이 대표 작품(가장 최근에 완성한 그림, 없으면 최고 기록)이나 리더보드 최고 기록이 될 때만 저장된다.
+   * isBest: 대표 작품이 됐는지 (장면 미리보기·별·도감이 이 그림을 따른다)
    * complete: 이번 기록이 완성 기준(점수 80 이상 또는 색칠 90% 이상)을 넘었는지
    */
   savePlayRecord: (drawingId: number, similarityScore: number, fillPct: number | null, durationMs: number, image: string | null) =>

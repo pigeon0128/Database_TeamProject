@@ -12,8 +12,15 @@ import { artworkKey, removeUnreferencedArtworks, saveFile } from "../storage.js"
 const MAX_ARTWORK_BYTES = 3 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const attemptOrder = "similarity_score DESC, duration_ms, played_at, record_id";
-/** 그림을 남길 대표 기록의 순서: 완성한 기록 먼저, 그다음 리더보드 순서 (DB v_best_saved_artworks 와 같다, migrations/034) */
-const artworkOrder = `is_drawing_complete(similarity_score, fill_pct) DESC, ${attemptOrder}`;
+const complete = "is_drawing_complete(similarity_score, fill_pct)";
+/**
+ * 대표 기록의 순서 (DB v_best_saved_artworks 와 같다, migrations/034):
+ * 완성한 기록이 있으면 그중 가장 최근 것, 없으면 리더보드 순서
+ */
+const representativeOrder = `${complete} DESC,
+  CASE WHEN ${complete} THEN played_at END DESC NULLS LAST,
+  CASE WHEN ${complete} THEN record_id END DESC NULLS LAST,
+  ${attemptOrder}`;
 
 /** "data:image/png;base64,..." 를 PNG 바이트로. 없으면 null */
 function readArtwork(value) {
@@ -28,10 +35,11 @@ function readArtwork(value) {
 
 export const recordRoutes = Router();
 
-// 기록을 저장하고, 완성 그림은 사용자·그림마다 대표 기록 1개에만 남긴다 (리더보드·도감이 보여 주는 그림이 그것뿐이라서).
-// 새 기록이 대표 기록이 되면 그림 파일을 저장하고 이전 대표 기록의 그림(행과 파일)을 지운다. 아니면 기록만 저장한다.
-// "대표"는 완성한 기록(점수 80 이상 또는 색칠 90% 이상)이 먼저이고, 그다음은 리더보드 규칙과 같다:
-// 일치율↓, 걸린 시간↑, 완료 시각↑, 기록 ID↑ (database/queries/leaderboard.sql). 색칠만으로 완성한 그림도 남기기 위해서다.
+// 기록을 저장하고, 완성 그림은 사용자·그림마다 많아야 2개 기록에만 남긴다:
+//   - 대표 기록: 완성한 기록(점수 80 이상 또는 색칠 90% 이상)이 있으면 그중 가장 최근 것, 없으면 최고 기록.
+//     장면 카드 미리보기·별, 도감 수집 완료, 마이룸 갤러리가 이 그림을 보여 준다. 다시 그려서 또 완성하면 새 그림으로 바뀐다.
+//   - 최고 기록: 리더보드 규칙(일치율↓, 걸린 시간↑, 완료 시각↑, 기록 ID↑, database/queries/leaderboard.sql). 리더보드가 이 그림을 보여 준다.
+// 새 기록이 둘 중 하나가 되면 그림 파일을 저장하고, 둘 다 아닌 이전 기록의 그림(행과 파일)을 지운다. 아니면 기록만 저장한다.
 // fillPct: 흰 선이 아닌 구역 중 색칠한 비율 (0~100). 색칠할 수 없는 화면이면 null
 //
 // 파일과 DB는 한 트랜잭션으로 묶을 수 없어서 순서로 맞춘다:
@@ -62,20 +70,25 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
       [req.userId, drawingId, score, durationMs, fillPct],
     );
     const recordId = rows[0].record_id;
-    const best = await client.query(
-      `SELECT record_id FROM play_records
-        WHERE user_id = $1 AND drawing_id = $2
-        ORDER BY ${artworkOrder}
-        LIMIT 1`,
-      [req.userId, drawingId],
-    );
-    const isBest = String(best.rows[0].record_id) === String(recordId);
-    if (artwork && isBest) {
+    const firstBy = async (order) => {
+      const { rows: [first] } = await client.query(
+        `SELECT record_id FROM play_records WHERE user_id = $1 AND drawing_id = $2 ORDER BY ${order} LIMIT 1`,
+        [req.userId, drawingId],
+      );
+      return String(first.record_id);
+    };
+    const representativeId = await firstBy(representativeOrder);
+    const topId = await firstBy(attemptOrder);
+    // isBest: 이번 기록이 대표 기록이 됐는지 (장면 카드·도감에 이 그림이 보인다)
+    const isBest = representativeId === String(recordId);
+    const isTop = topId === String(recordId);
+    if (artwork && (isBest || isTop)) {
       const removed = await client.query(
         `DELETE FROM user_artworks a USING play_records p
-          WHERE a.record_id = p.record_id AND p.user_id = $1 AND p.drawing_id = $2 AND p.record_id <> $3
+          WHERE a.record_id = p.record_id AND p.user_id = $1 AND p.drawing_id = $2
+            AND p.record_id NOT IN ($3, $4, $5)
           RETURNING a.image_key, a.record_id`,
-        [req.userId, drawingId, recordId],
+        [req.userId, drawingId, recordId, representativeId, topId],
       );
       oldKeys = removed.rows
         .filter((r) => r.image_key === artworkKey(req.userId, r.record_id))

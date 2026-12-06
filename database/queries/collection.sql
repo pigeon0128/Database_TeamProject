@@ -3,9 +3,17 @@ SELECT
     d.drawing_id, d.chapter_id, d.title, d.reference_image_key, d.drawing_order,
     COALESCE(ra.is_complete, false) AS is_collected,
     ra.image_key AS representative_image_key, ra.record_id AS representative_record_id,
-    ra.similarity_score AS best_score, ra.duration_ms AS best_duration_ms
+    top.similarity_score AS best_score, top.duration_ms AS best_duration_ms
 FROM drawings d JOIN chapters c USING (chapter_id)
 LEFT JOIN v_best_saved_artworks ra ON ra.drawing_id = d.drawing_id AND ra.user_id = $1
+LEFT JOIN LATERAL (
+    -- 최고 점수: 그림이 저장된 기록 중 리더보드 순서로 첫 기록 (대표 그림은 가장 최근 완성 그림이라 다를 수 있다)
+    SELECT p2.similarity_score, p2.duration_ms
+    FROM play_records p2 JOIN user_artworks a2 USING (record_id)
+    WHERE p2.user_id = $1 AND p2.drawing_id = d.drawing_id
+    ORDER BY p2.similarity_score DESC, p2.duration_ms, p2.played_at, p2.record_id
+    LIMIT 1
+) top ON true
 WHERE NOT d.catalog_only
 ORDER BY c.chapter_order, d.drawing_order;
 
@@ -26,7 +34,7 @@ SELECT
     d.drawing_id, d.title, p.slug, p.category, p.summary,
     COALESCE(ra.is_complete, false) AS is_collected,
     ra.record_id AS representative_record_id, ra.image_key AS representative_image_key,
-    ra.similarity_score AS best_score, ra.duration_ms AS best_duration_ms,
+    top.similarity_score AS best_score, top.duration_ms AS best_duration_ms,
     COALESCE((
         SELECT json_agg(json_build_object('label', f.label, 'content', f.content) ORDER BY f.fact_order)
         FROM creature_facts f WHERE f.drawing_id = d.drawing_id
@@ -41,4 +49,12 @@ SELECT
     ), '[]'::json) AS sources
 FROM creature_profiles p JOIN drawings d USING (drawing_id) JOIN chapters c USING (chapter_id)
 LEFT JOIN v_best_saved_artworks ra ON ra.drawing_id = d.drawing_id AND ra.user_id = $1
+LEFT JOIN LATERAL (
+    -- 최고 점수: 그림이 저장된 기록 중 리더보드 순서로 첫 기록 (대표 그림은 가장 최근 완성 그림이라 다를 수 있다)
+    SELECT p2.similarity_score, p2.duration_ms
+    FROM play_records p2 JOIN user_artworks a2 USING (record_id)
+    WHERE p2.user_id = $1 AND p2.drawing_id = d.drawing_id
+    ORDER BY p2.similarity_score DESC, p2.duration_ms, p2.played_at, p2.record_id
+    LIMIT 1
+) top ON true
 ORDER BY c.chapter_order, d.drawing_order;

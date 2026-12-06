@@ -1,7 +1,9 @@
 // 도감 생물 그리기 화면 (#/creatures). 도감 정보와 내 수집 현황을 DB(GET /api/collection)에서 받아
 // 동물·식물·무생물별 카드로 보여 준다. 수집한 생물은 내 대표 작품을 밑그림 위에 겹쳐 보여 준다.
+// 미리보기 오른쪽 위의 별: 수집(완성)한 생물은 노란 별, 아직이면 빈 별.
 import { useEffect, useState } from "react";
 import { useAuth } from "../../auth";
+import CompletionStar from "../../components/CompletionStar";
 import PageLayout from "../../components/PageLayout";
 import { CATEGORY_LABELS, creatureGuide, localCreatureCatalog, type CreatureCategory } from "../../data/creatures";
 import { api, ApiError, artworkUrl, type CreatureEntry } from "../../lib/api";
@@ -36,10 +38,11 @@ function CreatureCard({ creature }: { creature: CreatureEntry }) {
           <img src={artworkUrl(creature.imageKey)} alt={`내가 그린 ${creature.name}`} className="absolute inset-0 h-full w-full object-contain" />
         )}
         {creature.collected && (
-          <span className="absolute right-2 top-2 rotate-6 rounded-full border-2 border-emerald-600 bg-white/90 px-2 py-0.5 text-[11px] font-black text-emerald-700">
+          <span className="absolute left-2 top-2 -rotate-6 rounded-full border-2 border-emerald-600 bg-white/90 px-2 py-0.5 text-[11px] font-black text-emerald-700">
             수집 완료
           </span>
         )}
+        <CompletionStar complete={creature.collected} />
       </span>
       <span className="flex items-center justify-between gap-2 px-3 py-2">
         <strong className="truncate text-sm font-extrabold">{creature.name}</strong>

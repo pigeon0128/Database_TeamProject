@@ -1,8 +1,11 @@
 // 스토리 장면 고르기 화면 (#/story). scenes.ts의 장면들을 완성 예시 미리보기 카드로 보여 주고,
 // 누르면 그 장면의 그리기 화면(#/story/<id>)으로 이동한다. 그리던 그림이 저장된 장면은 "이어 그리기"로 표시하고,
 // 미리보기에 선화 대신 그리던 그림을 그리기 화면처럼(밑그림 위에) 보여 준다.
+// 미리보기 오른쪽 위의 별: 완성한 장면은 노란 별, 아직이면 빈 별 (GET /api/drawings/completed).
 import { useEffect, useState } from "react";
+import CompletionStar from "../components/CompletionStar";
 import PageLayout from "../components/PageLayout";
+import { api } from "../lib/api";
 import { scenes, storyChapters, type Scene } from "../data/scenes";
 import { draftKeys, loadDraft } from "../lib/drawingDraft";
 import { loadScenePreview, renderDraftPreview } from "../lib/drawing/sceneAssets";
@@ -26,6 +29,8 @@ type ChapterTabId = (typeof chapterTabs)[number]["id"];
 const draftPreviewCache = new Map<string, { sig: string; url: string | null; pending: Promise<string | null> | null }>();
 /** 마지막으로 불러온 그리던 그림 목록 (다시 들어왔을 때 "이어 그리기" 표시를 바로 보여 주려고) */
 let lastDrafts = new Map<string, number>();
+/** 마지막으로 불러온 완성한 그림 ID (다시 들어왔을 때 별을 바로 보여 주려고) */
+let lastCompleted = new Set<number>();
 
 function loadDraftPreview(scene: Scene, savedAt: number, guideOpacity: number): Promise<string | null> {
   const sig = `${savedAt}|${guideOpacity}`;
@@ -71,7 +76,7 @@ function forgetDraftPreviews(keep: Map<string, number>) {
 /** 선화 미리보기 캐시 (새 챕터 장면은 이미지 주소가 바로 있으므로 처음부터 보여 준다) */
 const examplePreviewCache = new Map<string, string>();
 
-function SceneCard({ scene, index, inProgress, draftPreview }: { scene: Scene; index: number; inProgress: boolean; draftPreview: string | null }) {
+function SceneCard({ scene, index, inProgress, complete, draftPreview }: { scene: Scene; index: number; inProgress: boolean; complete: boolean; draftPreview: string | null }) {
   const [preview, setPreview] = useState<string | null>(() => examplePreviewCache.get(scene.id) ?? scene.example ?? null);
 
   useEffect(() => {
@@ -107,6 +112,7 @@ function SceneCard({ scene, index, inProgress, draftPreview }: { scene: Scene; i
         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-black text-ink-muted shadow-sm">
           {String(index + 1).padStart(2, "0")}
         </span>
+        {scene.drawingId !== undefined && <CompletionStar complete={complete} />}
       </span>
       <span className="flex items-end justify-between gap-3 p-5">
         <span>
@@ -125,6 +131,14 @@ export default function StorySelectPage() {
   const [selectedChapter, setSelectedChapter] = useState<ChapterTabId>("ch1");
   // 그리던 그림이 DB에 있는 장면들 (한 번에 불러온다. 못 불러오면 표시만 안 할 뿐 그리기에는 지장 없다)
   const [drafts, setDrafts] = useState<Map<string, number>>(lastDrafts);
+  // 완성한 장면 (못 불러오면 모두 빈 별로 둔다)
+  const [completed, setCompleted] = useState<Set<number>>(lastCompleted);
+  useEffect(() => {
+    api.completedDrawings().then((r) => {
+      lastCompleted = new Set(r.drawingIds);
+      setCompleted(lastCompleted);
+    }, () => {});
+  }, []);
   useEffect(() => {
     draftKeys().then((next) => {
       lastDrafts = next;
@@ -228,6 +242,7 @@ export default function StorySelectPage() {
                   scene={scene}
                   index={index}
                   inProgress={drafts.has(`story:${scene.id}`)}
+                  complete={scene.drawingId !== undefined && completed.has(scene.drawingId)}
                   draftPreview={drafts.has(`story:${scene.id}`) ? (draftPreviews.get(scene.id) ?? null) : null}
                 />
               ))}

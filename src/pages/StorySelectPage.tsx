@@ -98,7 +98,7 @@ export default function StorySelectPage() {
   const [artworks, setArtworks] = useState<Map<number, MyArtwork>>(lastArtworks);
   useEffect(() => {
     api.myArtworks().then((r) => {
-      lastArtworks = new Map(r.artworks.map((a) => [a.drawingId, { imageKey: a.imageKey, playedAt: Date.parse(a.playedAt), complete: a.complete }]));
+      lastArtworks = new Map(r.artworks.map((a) => [a.drawingId, { imageKey: a.imageKey, lastPlayedAt: Date.parse(a.lastPlayedAt), complete: a.complete }]));
       setArtworks(lastArtworks);
     }, () => {});
   }, []);

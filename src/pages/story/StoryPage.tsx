@@ -1,8 +1,8 @@
 // 스토리 장면 그리기 화면 (#/story/<id>). 밑그림의 흰 선을 따라 그리면 채점하고, 완료하면 기록과 그림을 저장한다.
 // 이 파일은 조각을 조립하고 툴바를 구성한다. 도감 생물 그리기(pages/creatures)도 SceneAttempts 를 그대로 쓴다.
 //   채점·장면 준비: useSceneScoring / 타이머·기록 저장: useRecordSubmission / 이어 그리기: lib/drawingDraft
-//   점수 막대: ScoreBar / 저장 결과 창: SubmissionDialog / 완성 예시 창: ExampleDialog
-import { useEffect, useRef, useState, type ReactNode } from "react";
+//   점수 막대: ScoreBar / 미리보기 바꾸기 창: PreviewChoiceDialog / 저장 결과 창: SubmissionDialog / 완성 예시 창: ExampleDialog
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../../auth";
 import { DrawingShell } from "../../components/drawing/DrawingShell";
 import { HistoryButtons, LineMenu, ShortcutList } from "../../components/drawing/menus";
@@ -20,12 +20,15 @@ import { loadSceneRegions } from "../../lib/drawing/sceneAssets";
 import { useSavedSetting } from "../../lib/userSettings";
 import { navigate } from "../../router";
 import { ExampleDialog } from "./ExampleDialog";
-import { ScoreBar } from "./ScoreBar";
+import { PreviewChoiceDialog } from "./PreviewChoiceDialog";
+import { FILL_COMPLETE_PCT, ScoreBar } from "./ScoreBar";
 import { SubmissionDialog } from "./SubmissionDialog";
 import { useRecordSubmission } from "./useRecordSubmission";
 import { useSceneScoring } from "./useSceneScoring";
 
 const BACK_TO_LIST = { path: "/story", label: "장면 고르기" };
+/** 흰 선 따라 그리기 완성 점수 (DB drawing_completion_score() 와 같다) */
+const COMPLETE_SCORE = 80;
 const CATALOG_BLOCKED_REASONS = {
   loading: "장면의 기록 저장 가능 여부를 확인하고 있어요.",
   inactive: "이 장면의 기록 저장은 아직 준비 중이에요.",
@@ -94,7 +97,19 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
   const catalogBlocked = requiresActiveCatalog && scene.drawingId !== undefined && catalogStatus !== "active"
     ? CATALOG_BLOCKED_REASONS[catalogStatus]
     : null;
-  const record = useRecordSubmission(catalogBlocked ? undefined : scene.drawingId);
+  // 이 그림의 내 미리보기 그림 (완성했을 때 "미리보기를 바꿀까요?" 를 물을지 정한다). 저장할 때마다 다시 불러온다
+  const [myPreviewKey, setMyPreviewKey] = useState<string | null>(null);
+  const loadMyPreview = useCallback(() => {
+    if (scene.drawingId === undefined) return;
+    api.myArtworks().then(
+      ({ artworks }) => setMyPreviewKey(artworks.find((a) => a.drawingId === scene.drawingId)?.imageKey ?? null),
+      () => {},
+    );
+  }, [scene.drawingId]);
+  useEffect(loadMyPreview, [loadMyPreview]);
+  const record = useRecordSubmission(catalogBlocked ? undefined : scene.drawingId, loadMyPreview);
+  /** 완성해서 "미리보기를 바꿀까요?" 답을 기다리는 기록 */
+  const [askPreview, setAskPreview] = useState<{ score: number; fillPct: number | null; artwork: string; endedAt: number } | null>(null);
   const { expire } = useAuth();
 
   useEffect(() => {
@@ -119,14 +134,27 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
 
   /** 완료: 마지막 획까지 반영된 점수로 기록과 그림을 저장한다. 이어 그리기용 저장본은 남겨 두어 완료한 뒤에도 이어 그릴 수 있다. */
   const complete = () => {
-    if (blockedReason || record.submission) return;
+    if (blockedReason || record.submission || askPreview) return;
     const latest = scoring.scoreNow();
     // 밑그림 없이 칠한 색과 그린 선만 저장한다 (리더보드에서 밑그림 위에 겹쳐 볼 수 있게)
     const artwork = canvasRef.current?.exportDrawing() ?? null;
     if (requiresActiveCatalog && !artwork) return;
     // 완료해도 그리던 그림은 지우지 않고 바로 저장해 둔다 (나중에 이어 그릴 수 있게)
     draft.saveNow();
-    record.submit(latest.exactScore, canvasRef.current?.fillPercent() ?? null, artwork);
+    const fill = canvasRef.current?.fillPercent() ?? null;
+    // 완성했고 이미 내 미리보기 그림이 있으면 바꿀지 먼저 묻는다 (완성 기준은 DB is_drawing_complete 와 같다)
+    const completes = latest.exactScore >= COMPLETE_SCORE || (fill !== null && fill >= FILL_COMPLETE_PCT);
+    if (completes && artwork && myPreviewKey) {
+      setAskPreview({ score: latest.exactScore, fillPct: fill, artwork, endedAt: Date.now() });
+      return;
+    }
+    record.submit(latest.exactScore, fill, artwork);
+  };
+
+  const choosePreview = (setPreview: boolean) => {
+    if (!askPreview) return;
+    record.submit(askPreview.score, askPreview.fillPct, askPreview.artwork, setPreview, askPreview.endedAt);
+    setAskPreview(null);
   };
 
   const blockedReason = catalogBlocked ?? (
@@ -270,6 +298,10 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
       </DrawingShell>
 
       {draft.pending && <ResumeDialog draft={draft.pending} onResume={draft.resume} onStartNew={draft.startNew} />}
+
+      {askPreview && myPreviewKey && (
+        <PreviewChoiceDialog currentImageKey={myPreviewKey} newImage={askPreview.artwork} guideUrl={scoring.guideUrl} onChoose={choosePreview} />
+      )}
 
       {record.submission && (
         <SubmissionDialog

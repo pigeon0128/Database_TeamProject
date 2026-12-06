@@ -1,7 +1,8 @@
 // 그림 고르기 카드(스토리 장면, 도감 생물)의 "내 그림" 미리보기.
-// 그리던 그림(이어 그리기 저장본)과 완료해서 저장한 대표 그림 중 더 나중 것을 보여 준다. 둘 다 없으면 카드가 처음 미리보기를 보여 준다.
-// 완료해도 이어 그리기 저장본은 남으므로(StoryPage), 완료한 뒤 더 그리지 않았으면 대표 그림, 이어서 더 그렸으면 그리던 그림이 보인다.
-// 대표 그림은 가장 최근에 완성한 그림, 완성한 그림이 없으면 최고 기록의 그림이다 (DB v_best_saved_artworks).
+// 그리던 그림(이어 그리기 저장본)과 미리보기 그림(대표 그림) 중 하나를 보여 준다. 둘 다 없으면 카드가 처음 미리보기를 보여 준다.
+// 완료해도 이어 그리기 저장본은 남으므로(StoryPage), 마지막으로 완료한 뒤 더 그리지 않았으면 미리보기 그림,
+// 이어서 더 그렸으면 그리던 그림이 보인다. ("미리보기를 바꿀까요?" 에서 아니요를 눌렀어도 이전 미리보기 그림이 보인다)
+// 미리보기 그림은 완성했을 때 고른 그림, 고른 적이 없으면 가장 최근에 완성한 그림이다 (DB v_best_saved_artworks).
 // 둘 다 그리기 화면처럼 흰 바탕 → 밑그림(사용자의 밑그림 진하기) 위에 겹친 이미지로 만든다 (sceneAssets.ts).
 // 만든 미리보기는 장면 id 마다 캐시해 두고, 챕터를 바꾸거나 화면을 떠났다 와도 다시 만들지 않는다.
 import { useEffect, useState } from "react";
@@ -14,12 +15,13 @@ import { renderArtworkPreview, renderDraftPreview } from "./sceneAssets";
 /** 그리던 그림 저장본의 키 (그리기 화면 StoryPage 가 쓰는 키와 같다. 도감 생물도 story:creature-<slug>) */
 export const draftKeyOf = (scene: Scene) => `story:${scene.id}`;
 
-/** 내 대표 그림: 저장한 그림 경로와 완료 시각 (GET /api/drawings/mine) */
-export type MyArtworkRef = { imageKey: string; playedAt: number };
+/** 내 미리보기 그림: 저장한 그림 경로와 이 그림을 마지막으로 완료한 시각 (GET /api/drawings/mine 의 lastPlayedAt) */
+export type MyArtworkRef = { imageKey: string; lastPlayedAt: number };
 
 /**
  * 완료할 때 그리던 그림도 바로 저장하는데, 기록 저장과 거의 동시라 저장 시각이 완료 시각보다 조금 늦을 수 있다.
- * 그리던 그림이 완료 시각보다 이만큼(ms) 넘게 나중에 저장됐을 때만 "완료한 뒤 더 그렸다"고 본다.
+ * 그리던 그림이 마지막 완료 시각보다 이만큼(ms) 넘게 나중에 저장됐을 때만 "완료한 뒤 더 그렸다"고 본다.
+ * ("미리보기를 바꿀까요?" 창에서 답하는 동안 저장된 그리던 그림도 같은 때로 보도록 넉넉히 잡는다)
  */
 const SAME_TIME_MS = 5000;
 
@@ -92,7 +94,7 @@ function loadArtworkPreview(scene: Scene, imageKey: string, guideOpacity: number
 }
 
 /**
- * scenes: 카드로 보여 줄 장면들. artworks: 그림 ID → 내 대표 그림 (경로와 완료 시각).
+ * scenes: 카드로 보여 줄 장면들. artworks: 그림 ID → 내 미리보기 그림 (경로와 마지막 완료 시각).
  * 돌려주는 값:
  *   drafts: 그리던 그림이 있는 키 (draftKeyOf) → 저장 시각. 카드의 "이어 그리기" 표시에 쓴다
  *   preview(scene): 이 장면 카드에 보여 줄 내 그림 미리보기 { url, kind } (없으면 null)
@@ -131,13 +133,13 @@ export function useMyDrawingPreviews(scenes: Scene[], artworks: Map<number, MyAr
     };
   }, [scenes, drafts, guideOpacity]);
 
-  /** 이 장면 카드에 무엇을 보여 줄지: 그리던 그림과 대표 그림 중 더 나중 것 */
+  /** 이 장면 카드에 무엇을 보여 줄지: 마지막으로 완료한 뒤 더 그렸으면 그리던 그림, 아니면 미리보기 그림 */
   const choose = (scene: Scene): "draft" | "artwork" | null => {
     const savedAt = drafts.get(draftKeyOf(scene));
     const artwork = scene.drawingId === undefined ? undefined : artworks.get(scene.drawingId);
     if (savedAt === undefined) return artwork ? "artwork" : null;
     if (!artwork) return "draft";
-    return savedAt > artwork.playedAt + SAME_TIME_MS ? "draft" : "artwork";
+    return savedAt > artwork.lastPlayedAt + SAME_TIME_MS ? "draft" : "artwork";
   };
 
   // 완료한 그림 미리보기 (대표 그림을 보여 줄 장면만)

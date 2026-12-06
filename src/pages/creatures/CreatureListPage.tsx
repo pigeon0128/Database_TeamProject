@@ -83,7 +83,7 @@ export default function CreatureListPage() {
   const [artworks, setArtworks] = useState<Map<number, MyArtworkRef>>(new Map());
   useEffect(() => {
     api.myArtworks().then(
-      (r) => setArtworks(new Map(r.artworks.map((a) => [a.drawingId, { imageKey: a.imageKey, playedAt: Date.parse(a.playedAt) }]))),
+      (r) => setArtworks(new Map(r.artworks.map((a) => [a.drawingId, { imageKey: a.imageKey, lastPlayedAt: Date.parse(a.lastPlayedAt) }]))),
       () => {},
     );
   }, []);

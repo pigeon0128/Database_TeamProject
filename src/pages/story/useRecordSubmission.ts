@@ -1,6 +1,7 @@
 // 스토리 그리기의 타이머와 기록 저장.
 // 첫 획을 그을 때 타이머를 시작하고, 완료하면 점수·색칠 비율·걸린 시간·완성 그림을 기록(play_records, user_artworks)으로 저장한다.
-// isBest: 이 기록이 대표 작품(가장 최근에 완성한 그림, 완성한 그림이 없으면 최고 기록)이 됐는지. 장면 미리보기·별이 이 그림을 따른다.
+// isBest: 이 기록이 미리보기 그림(대표 작품)이 됐는지. 장면 미리보기·별이 이 그림을 따른다.
+// setPreview: 완성했을 때 미리보기를 이 그림으로 바꿀지 ("미리보기를 바꿀까요?" 창의 답, 기본 true).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 
@@ -17,6 +18,8 @@ export function useRecordSubmission(drawingId: number | undefined, onSaved?: () 
   const timerRunning = startedAt !== null && submission === null;
   /** 완료할 때 꺼낸 완성 그림. "다시 저장하기" 때 같은 그림을 다시 보낸다 */
   const artworkRef = useRef<string | null>(null);
+  /** 완료할 때 고른 "미리보기를 바꿀지". 다시 저장할 때도 같은 답을 보낸다 */
+  const setPreviewRef = useRef(true);
   const sent = useRef(false);
 
   /** 그림판의 획 시작에 연결한다 (처음 한 번만 시각을 잰다) */
@@ -33,7 +36,7 @@ export function useRecordSubmission(drawingId: number | undefined, onSaved?: () 
       if (drawingId === undefined || sent.current) return;
       sent.current = true;
       setSubmission({ status: "saving", score, fillPct, durationMs });
-      api.savePlayRecord(drawingId, score, fillPct, durationMs, artworkRef.current).then(
+      api.savePlayRecord(drawingId, score, fillPct, durationMs, artworkRef.current, setPreviewRef.current).then(
         (r) => {
           onSaved?.();
           setSubmission({ status: "saved", score, fillPct, durationMs, isBest: r.isBest, complete: r.complete });
@@ -54,12 +57,16 @@ export function useRecordSubmission(drawingId: number | undefined, onSaved?: () 
     [drawingId, onSaved],
   );
 
-  /** 완료: 타이머를 멈추고 점수·색칠 비율·걸린 시간·완성 그림(PNG data URL)을 저장한다 */
-  const submit = (score: number, fillPct: number | null, artwork: string | null) => {
+  /**
+   * 완료: 타이머를 멈추고 점수·색칠 비율·걸린 시간·완성 그림(PNG data URL)을 저장한다.
+   * endedAt: 완료를 누른 시각 ("미리보기를 바꿀까요?" 에 답하는 시간은 걸린 시간에 넣지 않는다)
+   */
+  const submit = (score: number, fillPct: number | null, artwork: string | null, setPreview = true, endedAt = Date.now()) => {
     if (startedAt === null) return;
-    const durationMs = Date.now() - startedAt;
+    const durationMs = endedAt - startedAt;
     setElapsedMs(durationMs);
     artworkRef.current = artwork;
+    setPreviewRef.current = setPreview;
     send(score, fillPct, durationMs);
   };
 

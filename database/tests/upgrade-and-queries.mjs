@@ -22,7 +22,8 @@ const gradeMigrations = ["024_user_grade.sql", "025_grade_leaderboard_view.sql"]
 const pendingFrom023 = ["024_dinosaur_catalog_expansion.sql", gradeMigrations[0],
   "025_dinosaur_catalog_details.sql", gradeMigrations[1], "026_ai_artworks.sql", "027_artwork_integrity.sql",
   "028_dinosaur_tip_consistency.sql", "029_common_drawing_queries.sql", "030_story_catalog_and_drafts.sql",
-  "031_gallery_and_relational_myroom.sql", "032_cell_transactions.sql", "034_fill_completion.sql"];
+  "031_gallery_and_relational_myroom.sql", "032_cell_transactions.sql", "034_fill_completion.sql",
+  "035_drawing_preview_choice.sql"];
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
 const imageBytes = Buffer.from(image.split(",")[1], "base64");
 

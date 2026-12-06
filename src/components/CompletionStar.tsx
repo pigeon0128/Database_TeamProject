@@ -1,4 +1,5 @@
-// 그림 미리보기 카드 오른쪽 위의 완성 별: 완성한 그림은 노란색으로 채운 별, 아직이면 빈 별.
+// 스토리 장면 카드 오른쪽 위의 완성 별: 완성한 그림은 노란색으로 채운 별, 아직이면 빈 별.
+// (도감 생물 카드는 "수집 완료" 도장으로 이미 보여 주므로 별을 넣지 않는다)
 // 완성 = 일치율 80% 이상 또는 색칠 90% 이상으로 완성 그림이 저장된 그림 (DB v_completed_drawings).
 // 카드의 미리보기 칸(position: relative) 안에 넣는다.
 export default function CompletionStar({ complete }: { complete: boolean }) {

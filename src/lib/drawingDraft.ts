@@ -79,6 +79,7 @@ export function useDrawingDraft(
   const finished = useRef(false);
   /** 마지막으로 DB에 보낸 내용 ("": DB에 없음). 같으면 다시 보내지 않는다 */
   const lastSent = useRef("");
+  const pendingWrites = useRef(new Set<Promise<unknown>>());
   /** 상점에 다녀왔으면 묻지 않고 바로 이어 그린다 (ShopPage 가 돌아올 때 ?resume=1 을 붙인다) */
   const [autoResume] = useState(() => queryParam("resume") === "1");
 
@@ -128,10 +129,11 @@ export function useDrawingDraft(
       const request = strokes.length
         ? api.saveDraft(key, strokes, name, { keepalive: keepalive && body.length < KEEPALIVE_MAX_CHARS })
         : api.deleteDraft(key);
+      pendingWrites.current.add(request);
       // 실패하면 다음에 다시 보내도록 되돌린다.
       request.catch(() => {
         if (lastSent.current === body) lastSent.current = previous;
-      });
+      }).finally(() => pendingWrites.current.delete(request));
     },
     [key],
   );
@@ -168,7 +170,8 @@ export function useDrawingDraft(
   const finish = useCallback(() => {
     finished.current = true;
     lastSent.current = "";
-    api.deleteDraft(key).catch(() => {});
+    // 이미 보낸 자동 저장이 완료 후 초안을 다시 만들지 않도록 기다린다.
+    void Promise.allSettled(pendingWrites.current).then(() => api.deleteDraft(key)).catch(() => {});
   }, [key]);
 
   return { pending, loaded, resume, startNew, finish };

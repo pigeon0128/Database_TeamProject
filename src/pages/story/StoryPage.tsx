@@ -12,6 +12,7 @@ import PageLayout from "../../components/PageLayout";
 import { HoldToConfirmButton, MenuItem, ToolbarButton, ToolbarDivider, ToolbarMenu } from "../../components/toolbar";
 import TracingCanvas, { type TracingCanvasHandle } from "../../components/TracingCanvas";
 import { findScene, type Scene } from "../../data/scenes";
+import { api } from "../../lib/api";
 import { downloadImage } from "../../lib/download";
 import { useDrawingDraft } from "../../lib/drawingDraft";
 import type { Regions } from "../../lib/drawing/regions";
@@ -25,6 +26,11 @@ import { useRecordSubmission } from "./useRecordSubmission";
 import { useSceneScoring } from "./useSceneScoring";
 
 const BACK_TO_LIST = { path: "/story", label: "장면 고르기" };
+const CATALOG_BLOCKED_REASONS = {
+  loading: "장면의 기록 저장 가능 여부를 확인하고 있어요.",
+  inactive: "이 장면의 기록 저장은 아직 준비 중이에요.",
+  error: "장면 목록을 불러오지 못했어요. 화면을 다시 열어 주세요.",
+};
 
 type Back = { path: string; label: string };
 
@@ -42,11 +48,12 @@ export default function StoryPage({ sceneId }: { sceneId: string }) {
       </PageLayout>
     );
   }
-  return <SceneAttempts scene={scene} />;
+  return <SceneAttempts scene={scene} requiresActiveCatalog={scene.chapter !== "special"} />;
 }
 
 type SceneProps = {
   scene: Scene;
+  requiresActiveCatalog?: boolean;
   /** 돌아갈 곳 (툴바 왼쪽 끝, 저장 결과 창) */
   back?: Back;
   /** 정보 패널 (도감 카드). 툴바의 📖 도감 설명 버튼을 누르면 오른쪽 도구 패널 자리에 보인다 */
@@ -59,7 +66,7 @@ export function SceneAttempts(props: SceneProps) {
   return <SceneDrawing key={attempt} {...props} onRetry={() => setAttempt((a) => a + 1)} />;
 }
 
-function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps & { onRetry: () => void }) {
+function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside, onRetry }: SceneProps & { onRetry: () => void }) {
   const canvasRef = useRef<TracingCanvasHandle>(null);
   // 따라 그리기는 채점하므로 선 끝 얇게를 쓰지 않는다 (손떨림 보정만). 같은 화면에서 구역 색칠도 한다 (채점하지 않음).
   const tools = useDrawingTools(canvasRef, { maxBrushSize: scene.maxBrushSize, brushScale: scene.brushScale, fade: false, paintable: true });
@@ -78,8 +85,22 @@ function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps
   // 이어서 그리기: 장면마다 그리던 그림을 따로 저장한다.
   const draft = useDrawingDraft(`story:${scene.id}`, { actions, replaceActions: tools.replaceActions });
   const scoring = useSceneScoring(scene, actions);
-  const record = useRecordSubmission(scene.drawingId);
+  const [catalogStatus, setCatalogStatus] = useState<"loading" | "active" | "inactive" | "error">("loading");
+  const catalogBlocked = requiresActiveCatalog && scene.drawingId !== undefined && catalogStatus !== "active"
+    ? CATALOG_BLOCKED_REASONS[catalogStatus]
+    : null;
+  const record = useRecordSubmission(catalogBlocked ? undefined : scene.drawingId, requiresActiveCatalog ? draft.finish : undefined);
   const { expire } = useAuth();
+
+  useEffect(() => {
+    if (!requiresActiveCatalog || scene.drawingId === undefined) return;
+    let active = true;
+    api.drawings().then(
+      ({ drawings }) => active && setCatalogStatus(drawings.some((drawing) => drawing.id === scene.drawingId && drawing.category === null) ? "active" : "inactive"),
+      () => active && setCatalogStatus("error"),
+    );
+    return () => { active = false; };
+  }, [requiresActiveCatalog, scene.drawingId]);
 
   // 밑그림 설정은 다른 장면을 그릴 때도 이어지도록 저장해 둔다 (lib/userSettings).
   const [showGuide, setShowGuide] = useSavedSetting("guideVisible");
@@ -93,14 +114,16 @@ function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps
 
   /** 완료: 마지막 획까지 반영된 점수로 기록과 그림을 저장한다. 다 그린 그림이므로 이어 그리기용 저장본은 지운다. */
   const complete = () => {
-    if (record.startedAt === null) return;
+    if (blockedReason || record.submission) return;
     const latest = scoring.scoreNow();
-    draft.finish();
     // 밑그림 없이 칠한 색과 그린 선만 저장한다 (리더보드에서 밑그림 위에 겹쳐 볼 수 있게)
-    record.submit(latest.exactScore, canvasRef.current?.exportDrawing() ?? null);
+    const artwork = canvasRef.current?.exportDrawing() ?? null;
+    if (requiresActiveCatalog && !artwork) return;
+    if (!requiresActiveCatalog) draft.finish();
+    record.submit(latest.exactScore, artwork);
   };
 
-  const blockedReason =
+  const blockedReason = catalogBlocked ?? (
     scene.drawingId === undefined
       ? "이 장면은 아직 데이터베이스에 등록되지 않아 기록을 저장할 수 없어요."
       : !scoring.scoreReady
@@ -109,7 +132,8 @@ function SceneDrawing({ scene, back = BACK_TO_LIST, aside, onRetry }: SceneProps
           ? "그림을 그린 뒤에 완료할 수 있어요."
           : record.startedAt === null
             ? "이어 그린 그림은 한 획 더 그어야 타이머가 시작돼요."
-            : null;
+            : null
+  );
 
   return (
     <>

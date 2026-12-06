@@ -1,6 +1,7 @@
 // 장면 목록 API (/api/drawings): 챕터와 원본 그림(drawings). 리더보드의 장면 고르기에 쓴다.
 import { Router } from "express";
 import { pool } from "../db.js";
+import { gradeLeaderboardEnabled } from "../features.js";
 
 export const drawingRoutes = Router();
 
@@ -16,6 +17,7 @@ drawingRoutes.get("/", async (_req, res) => {
       ORDER BY c.chapter_order, d.drawing_order`,
   );
   res.json({
+    gradeLeaderboardEnabled,
     drawings: rows.map((r) => ({
       id: Number(r.drawing_id),
       title: r.title,

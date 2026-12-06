@@ -162,12 +162,15 @@ async function request<T>(method: string, path: string, body?: unknown, { keepal
 export const api = {
   me: () => request<{ user: User | null }>("GET", "/auth/me"),
   login: (loginId: string, password: string) => request<{ user: User }>("POST", "/auth/login", { loginId, password }),
-  register: (loginId: string, password: string) => request<{ user: User }>("POST", "/auth/register", { loginId, password }),
+  register: (loginId: string, password: string, grade?: number | null) =>
+    request<{ user: User }>("POST", "/auth/register", { loginId, password, grade }),
+  getGrade: () => request<{ grade: number | null }>("GET", "/auth/grade"),
+  updateGrade: (grade: number | null) => request<{ grade: number | null }>("PATCH", "/auth/grade", { grade }),
   logout: () => request<{ ok: true }>("POST", "/auth/logout"),
   /** 로그인 화면에서 비밀번호 바꾸기. 아이디와 지금 비밀번호가 맞아야 바뀐다 (틀리면 401). 로그인은 하지 않는다 */
   changePassword: (loginId: string, currentPassword: string, newPassword: string) =>
     request<{ ok: true }>("POST", "/auth/password", { loginId, currentPassword, newPassword }),
-  drawings: () => request<{ drawings: Drawing[] }>("GET", "/drawings"),
+  drawings: () => request<{ drawings: Drawing[]; gradeLeaderboardEnabled?: boolean }>("GET", "/drawings"),
   /** 내 셀과 색칠하기 특수 브러쉬 목록 (순서대로, 산 것인지 함께) */
   specialBrushes: () => request<BrushState>("GET", "/brushes"),
   /** 특수 브러쉬를 셀로 산다. 셀이 부족하거나 이미 샀으면 400. 산 뒤의 셀과 목록을 돌려준다 */
@@ -175,8 +178,11 @@ export const api = {
   /** image: 완성 그림 (PNG data URL). 이번 기록이 내 최고 기록일 때만 저장되고(isBest), 이전 최고 기록의 그림은 지워진다 */
   savePlayRecord: (drawingId: number, similarityScore: number, durationMs: number, image: string | null) =>
     request<{ recordId: number; playedAt: string; isBest: boolean; imageKey: string | null }>("POST", "/play-records", { drawingId, similarityScore, durationMs, image }),
-  leaderboard: (drawingId: number, limit = 10) =>
-    request<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null }>("GET", `/leaderboard?drawingId=${drawingId}&limit=${limit}`),
+  leaderboard: (drawingId: number, limit = 10, grade = 0) =>
+    request<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null }>(
+      "GET",
+      `/leaderboard?drawingId=${drawingId}&limit=${limit}${grade ? `&grade=${grade}` : ""}`,
+    ),
   /** 저장된 설정이 없으면 settings: null */
   getSettings: () => request<{ settings: DrawingSettings | null }>("GET", "/settings"),
   saveSettings: (settings: DrawingSettings, opts?: { keepalive?: boolean }) =>

@@ -3,6 +3,7 @@
 // (POST /api/auth/password), 바꾼 뒤에는 로그인 탭으로 돌아간다.
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import GradeField from "../components/GradeField";
 import { api, ApiError } from "../lib/api";
 
 /** 글자 입력 칸 (이름 + 입력 + 안내 문구) */
@@ -50,6 +51,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [grade, setGrade] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,6 +63,7 @@ export default function LoginPage() {
     setPassword("");
     setNewPassword("");
     setConfirm("");
+    setGrade(null);
   };
 
   const submit = async (e: FormEvent) => {
@@ -78,9 +81,8 @@ export default function LoginPage() {
         await api.changePassword(loginId.trim(), password, newPassword);
         switchMode("login");
         setNotice("비밀번호를 바꿨어요. 새 비밀번호로 입장해 주세요.");
-      } else {
-        await (mode === "login" ? login : register)(loginId.trim(), password);
-      }
+      } else if (mode === "login") await login(loginId.trim(), password);
+      else await register(loginId.trim(), password, grade);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "잠시 후 다시 시도해 주세요.");
     } finally {
@@ -146,6 +148,7 @@ export default function LoginPage() {
               />
             )}
 
+            {mode === "register" && <GradeField value={grade} onChange={setGrade} disabled={busy} />}
             {notice && (
               <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
                 {notice}

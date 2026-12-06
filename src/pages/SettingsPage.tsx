@@ -1,8 +1,10 @@
 // 설정 및 방법 화면 (#/settings): 그리기 단축키 바꾸기. (비밀번호 변경은 로그인 화면에 있다)
 // 단축키는 그리기 설정과 함께 DB에 저장된다 (lib/userSettings → user_settings.shortcuts).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import GradeField from "../components/GradeField";
 import PageLayout from "../components/PageLayout";
 import { Kbd } from "../components/toolbar";
+import { api, ApiError } from "../lib/api";
 import {
   changedShortcuts,
   comboFromEvent,
@@ -151,12 +153,67 @@ function ShortcutEditor() {
   );
 }
 
+function GradeEditor() {
+  const [saved, setSaved] = useState<number | null | undefined>(undefined);
+  const [grade, setGrade] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.getGrade().then(
+      ({ grade }) => {
+        if (!active) return;
+        setGrade(grade);
+        setSaved(grade);
+      },
+      () => active && setNotice({ tone: "error", text: "학년을 불러오지 못했어요. 화면을 다시 열어 주세요." }),
+    );
+    return () => { active = false; };
+  }, []);
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saved === undefined || grade === saved || saving) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const result = await api.updateGrade(grade);
+      setSaved(result.grade);
+      setNotice({ tone: "ok", text: "학년을 저장했어요." });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof ApiError ? error.message : "학년을 저장하지 못했어요." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-4">
+      <GradeField value={grade} onChange={(value) => { setGrade(value); setNotice(null); }} disabled={saving || saved === undefined} />
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      <button
+        type="submit"
+        disabled={saving || grade === saved || saved === undefined}
+        className="rounded-full bg-sky-deep px-4 py-2 text-sm font-bold text-white hover:brightness-110 disabled:opacity-50"
+      >
+        학년 저장
+      </button>
+    </form>
+  );
+}
+
 export default function SettingsPage() {
   return (
     <PageLayout title="설정 및 방법">
       <Section title="⌨️ 단축키" description="그리기 화면(스토리, 캐릭터)에서 쓰는 키를 바꿀 수 있어요. 바꾸기를 누르고 새 키를 누르세요.">
         <ShortcutEditor />
       </Section>
+      <div className="mt-4">
+        <Section title="내 학년" description="학년별 순위에 쓰이는 학년을 설정하거나 지울 수 있어요.">
+          <GradeEditor />
+        </Section>
+      </div>
     </PageLayout>
   );
 }

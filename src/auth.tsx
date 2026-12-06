@@ -10,7 +10,7 @@ type AuthContextValue = {
   /** 서버에 연결하지 못했을 때의 안내 */
   serverError: string | null;
   login: (loginId: string, password: string) => Promise<void>;
-  register: (loginId: string, password: string) => Promise<void>;
+  register: (loginId: string, password: string, grade?: number | null) => Promise<void>;
   logout: () => Promise<void>;
   /** 세션이 끝났을 때(401) 로그인 화면으로 돌려보낸다. */
   expire: () => void;
@@ -52,8 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser((await api.login(loginId, password)).user);
       setServerError(null);
     },
-    async register(loginId, password) {
-      setUser((await api.register(loginId, password)).user);
+    async register(loginId, password, grade) {
+      setUser((await api.register(loginId, password, grade)).user);
       setServerError(null);
     },
     async logout() {

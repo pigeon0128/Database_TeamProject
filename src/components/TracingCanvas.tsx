@@ -24,6 +24,8 @@ export type TracingCanvasHandle = {
   exportImage: (withGuide: boolean) => string | null;
   /** 사용자가 칠한 색과 그린 선만, 투명 배경 PNG data URL (리더보드·마이룸에 올리는 완성 그림. 밑그림은 넣지 않는다) */
   exportDrawing: () => string | null;
+  /** 칠할 수 있는 곳(흰 선이 아닌 모든 구역) 중 색을 칠한 비율 (0~100). 색칠할 수 없는 화면이면 null */
+  fillPercent: () => number | null;
   zoomIn: () => void;
   zoomOut: () => void;
   resetZoom: () => void;
@@ -69,6 +71,8 @@ const getCtx = (canvas: HTMLCanvasElement) => canvas.getContext("2d", { willRead
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 6;
 const ZOOM_STEP = 1.25;
+/** 색칠 비율을 셀 때 칠한 것으로 보는 최소 알파값 (따라 그리기 채점 traceScore.ts 와 같다) */
+const PAINT_ALPHA_MIN = 40;
 
 type View = { z: number; tx: number; ty: number };
 type Mode = "none" | "draw" | "paint" | "pan" | "pinch" | "blocked";
@@ -257,6 +261,14 @@ const TracingCanvas = forwardRef<TracingCanvasHandle, Props>(function TracingCan
       ctx.drawImage(paintDone.current, 0, 0);
       ctx.drawImage(canvas, 0, 0);
       return out.toDataURL("image/png");
+    },
+    fillPercent() {
+      if (!regions || !paintDone.current || regions.paintable === 0) return null;
+      // 색은 구역 마스크로 잘라서 칠하므로 흰 선 위에는 칠해지지 않는다. 칠한 픽셀을 모두 세면 구역 안을 칠한 픽셀 수다
+      const data = paintDone.current.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, width, height).data;
+      let painted = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] >= PAINT_ALPHA_MIN) painted++;
+      return Math.min(100, (painted / regions.paintable) * 100);
     },
     zoomIn: () => zoomAt(ZOOM_STEP),
     zoomOut: () => zoomAt(1 / ZOOM_STEP),

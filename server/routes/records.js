@@ -12,6 +12,8 @@ import { artworkKey, removeUnreferencedArtworks, saveFile } from "../storage.js"
 const MAX_ARTWORK_BYTES = 3 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const attemptOrder = "similarity_score DESC, duration_ms, played_at, record_id";
+/** 그림을 남길 대표 기록의 순서: 완성한 기록 먼저, 그다음 리더보드 순서 (DB v_best_saved_artworks 와 같다, migrations/034) */
+const artworkOrder = `is_drawing_complete(similarity_score, fill_pct) DESC, ${attemptOrder}`;
 
 /** "data:image/png;base64,..." 를 PNG 바이트로. 없으면 null */
 function readArtwork(value) {
@@ -26,9 +28,11 @@ function readArtwork(value) {
 
 export const recordRoutes = Router();
 
-// 기록을 저장하고, 완성 그림은 사용자·그림마다 최고 기록 1개에만 남긴다 (리더보드·도감이 보여 주는 그림이 그것뿐이라서).
-// 새 기록이 최고 기록이 되면 그림 파일을 저장하고 이전 최고 기록의 그림(행과 파일)을 지운다. 아니면 기록만 저장한다.
-// "최고"는 리더보드 규칙과 같다: 일치율↓, 걸린 시간↑, 완료 시각↑, 기록 ID↑ (database/queries/leaderboard.sql)
+// 기록을 저장하고, 완성 그림은 사용자·그림마다 대표 기록 1개에만 남긴다 (리더보드·도감이 보여 주는 그림이 그것뿐이라서).
+// 새 기록이 대표 기록이 되면 그림 파일을 저장하고 이전 대표 기록의 그림(행과 파일)을 지운다. 아니면 기록만 저장한다.
+// "대표"는 완성한 기록(점수 80 이상 또는 색칠 90% 이상)이 먼저이고, 그다음은 리더보드 규칙과 같다:
+// 일치율↓, 걸린 시간↑, 완료 시각↑, 기록 ID↑ (database/queries/leaderboard.sql). 색칠만으로 완성한 그림도 남기기 위해서다.
+// fillPct: 흰 선이 아닌 구역 중 색칠한 비율 (0~100). 색칠할 수 없는 화면이면 null
 //
 // 파일과 DB는 한 트랜잭션으로 묶을 수 없어서 순서로 맞춘다:
 //   새 파일 쓰기 → DB 커밋 → 이전 파일 지우기. DB가 실패하면 새 파일을 지우고, 이전 파일은 커밋한 뒤에만 지운다.
@@ -36,9 +40,11 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
   const drawingId = Number(req.body?.drawingId);
   const score = Number(req.body?.similarityScore);
   const durationMs = Number(req.body?.durationMs);
+  const fillPct = req.body?.fillPct == null ? null : Number(req.body.fillPct);
   if (!Number.isInteger(drawingId) || drawingId <= 0) throw new BadRequest("그림 정보가 올바르지 않아요.");
   if (!Number.isFinite(score) || score < 0 || score > 100) throw new BadRequest("점수는 0~100 사이여야 해요.");
   if (!Number.isInteger(durationMs) || durationMs < 0) throw new BadRequest("걸린 시간이 올바르지 않아요.");
+  if (fillPct !== null && (!Number.isFinite(fillPct) || fillPct < 0 || fillPct > 100)) throw new BadRequest("색칠 비율은 0~100 사이여야 해요.");
   const artwork = readArtwork(req.body?.image);
 
   const client = await pool.connect();
@@ -50,16 +56,16 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
     // 같은 사용자가 동시에 두 기록을 올려도 최고 기록 판단이 꼬이지 않게 사용자 행을 잠근다
     await client.query("SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE", [req.userId]);
     const { rows } = await client.query(
-      `INSERT INTO play_records (user_id, drawing_id, similarity_score, duration_ms)
-       VALUES ($1, $2, ROUND($3::numeric, 2), $4)
-       RETURNING record_id, played_at`,
-      [req.userId, drawingId, score, durationMs],
+      `INSERT INTO play_records (user_id, drawing_id, similarity_score, duration_ms, fill_pct)
+       VALUES ($1, $2, ROUND($3::numeric, 2), $4, ROUND($5::numeric, 2))
+       RETURNING record_id, played_at, is_drawing_complete(similarity_score, fill_pct) AS complete`,
+      [req.userId, drawingId, score, durationMs, fillPct],
     );
     const recordId = rows[0].record_id;
     const best = await client.query(
       `SELECT record_id FROM play_records
         WHERE user_id = $1 AND drawing_id = $2
-        ORDER BY ${attemptOrder}
+        ORDER BY ${artworkOrder}
         LIMIT 1`,
       [req.userId, drawingId],
     );
@@ -82,7 +88,7 @@ recordRoutes.post("/play-records", requireUser, async (req, res) => {
     commitStarted = true;
     await client.query("COMMIT");
     await removeUnreferencedArtworks(client, oldKeys);
-    res.status(201).json({ recordId: Number(recordId), playedAt: rows[0].played_at, isBest, imageKey: newKey });
+    res.status(201).json({ recordId: Number(recordId), playedAt: rows[0].played_at, isBest, complete: rows[0].complete, imageKey: newKey });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     if (newKey && (!commitStarted || ["23514", "23505", "23503", "40001", "40P01"].includes(err.code))) {

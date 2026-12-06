@@ -82,6 +82,11 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
     };
   }, [scene]);
   const actions = tools.canvasProps.actions;
+  // 색칠 비율: 흰 선이 아닌 구역 중 칠한 곳 (%). 색칠 층은 그림판(자식)의 effect 에서 먼저 다시 그려지므로 여기서 읽으면 최신이다
+  const [fillPct, setFillPct] = useState<number | null>(null);
+  useEffect(() => {
+    setFillPct(canvasRef.current?.fillPercent() ?? null);
+  }, [actions, regions]);
   // 이어서 그리기: 장면마다 그리던 그림을 따로 저장한다.
   const draft = useDrawingDraft(`story:${scene.id}`, { actions, replaceActions: tools.replaceActions });
   const scoring = useSceneScoring(scene, actions);
@@ -120,7 +125,7 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
     const artwork = canvasRef.current?.exportDrawing() ?? null;
     if (requiresActiveCatalog && !artwork) return;
     if (!requiresActiveCatalog) draft.finish();
-    record.submit(latest.exactScore, artwork);
+    record.submit(latest.exactScore, canvasRef.current?.fillPercent() ?? null, artwork);
   };
 
   const blockedReason = catalogBlocked ?? (
@@ -239,6 +244,7 @@ function SceneDrawing({ scene, requiresActiveCatalog, back = BACK_TO_LIST, aside
         footer={
           <ScoreBar
             result={scoring.result}
+            fillPct={fillPct}
             ready={scoring.scoreReady}
             elapsedMs={record.elapsedMs}
             timerRunning={record.timerRunning}

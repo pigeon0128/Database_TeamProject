@@ -79,7 +79,7 @@ export type CreatureEntry = {
   tips: string[];
   /** 도감 정보의 출처 (DB creature_sources) */
   sources: { citation: string; url: string }[];
-  /** 완성 그림이 저장된 대표 작품의 일치율이 80% 이상이면 수집 완료 (server/completion.js) */
+  /** 완성 그림이 저장된 대표 작품이 일치율 80% 이상이거나 색칠 90% 이상이면 수집 완료 (DB is_drawing_complete, migrations/034) */
   collected: boolean;
   /** 대표 작품의 기록 ID */
   recordId: number | null;
@@ -175,9 +175,13 @@ export const api = {
   specialBrushes: () => request<BrushState>("GET", "/brushes"),
   /** 특수 브러쉬를 셀로 산다. 셀이 부족하거나 이미 샀으면 400. 산 뒤의 셀과 목록을 돌려준다 */
   buyBrush: (slug: string) => request<BrushState>("POST", `/brushes/${encodeURIComponent(slug)}/purchase`),
-  /** image: 완성 그림 (PNG data URL). 이번 기록이 내 최고 기록일 때만 저장되고(isBest), 이전 최고 기록의 그림은 지워진다 */
-  savePlayRecord: (drawingId: number, similarityScore: number, durationMs: number, image: string | null) =>
-    request<{ recordId: number; playedAt: string; isBest: boolean; imageKey: string | null }>("POST", "/play-records", { drawingId, similarityScore, durationMs, image }),
+  /**
+   * fillPct: 흰 선이 아닌 구역 중 색칠한 비율 (0~100, 색칠할 수 없는 화면이면 null).
+   * image: 완성 그림 (PNG data URL). 이번 기록이 대표 작품(완성한 기록 먼저, 그다음 점수순)이 될 때만 저장되고(isBest), 이전 그림은 지워진다.
+   * complete: 이번 기록이 완성 기준(점수 80 이상 또는 색칠 90% 이상)을 넘었는지
+   */
+  savePlayRecord: (drawingId: number, similarityScore: number, fillPct: number | null, durationMs: number, image: string | null) =>
+    request<{ recordId: number; playedAt: string; isBest: boolean; complete: boolean; imageKey: string | null }>("POST", "/play-records", { drawingId, similarityScore, fillPct, durationMs, image }),
   leaderboard: (drawingId: number, limit = 10, grade = 0) =>
     request<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null }>(
       "GET",

@@ -1,7 +1,7 @@
 -- 1. 사용자별 그림 수집 현황. $1: user_id
 SELECT
     d.drawing_id, d.chapter_id, d.title, d.reference_image_key, d.drawing_order,
-    COALESCE(ra.similarity_score >= drawing_completion_score(), false) AS is_collected,
+    COALESCE(ra.is_complete, false) AS is_collected,
     ra.image_key AS representative_image_key, ra.record_id AS representative_record_id,
     ra.similarity_score AS best_score, ra.duration_ms AS best_duration_ms
 FROM drawings d JOIN chapters c USING (chapter_id)
@@ -24,7 +24,7 @@ ORDER BY c.chapter_order;
 -- 3. 생물 도감과 사용자별 대표 작품. $1: user_id
 SELECT
     d.drawing_id, d.title, p.slug, p.category, p.summary,
-    COALESCE(ra.similarity_score >= drawing_completion_score(), false) AS is_collected,
+    COALESCE(ra.is_complete, false) AS is_collected,
     ra.record_id AS representative_record_id, ra.image_key AS representative_image_key,
     ra.similarity_score AS best_score, ra.duration_ms AS best_duration_ms,
     COALESCE((

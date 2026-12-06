@@ -40,6 +40,8 @@ export type Regions = {
   region: (id: number) => Region;
   /** 선만 남긴 투명 그림 (색 위에 덮는다) */
   lines: HTMLCanvasElement;
+  /** 칠할 수 있는 픽셀 수 (흰 선이 아닌 모든 곳 = 모든 구역의 합). 색칠 비율의 분모 */
+  paintable: number;
 };
 
 export function buildRegions(guide: HTMLCanvasElement): Regions {
@@ -219,7 +221,10 @@ export function buildRegions(guide: HTMLCanvasElement): Regions {
     return 0;
   }
 
-  return { width, height, at, region, lines };
+  let paintable = 0;
+  for (let i = 0; i < n; i++) if (labels[i]) paintable++;
+
+  return { width, height, at, region, lines, paintable };
 }
 
 /**
@@ -237,5 +242,5 @@ export function wholeCanvasRegions(width: number, height: number): Regions {
   lines.width = width;
   lines.height = height;
   const all: Region = { id: 1, x: 0, y: 0, w: width, h: height, mask };
-  return { width, height, at: () => 1, region: () => all, lines };
+  return { width, height, at: () => 1, region: () => all, lines, paintable: width * height };
 }

@@ -1,6 +1,6 @@
 // 도감 API (/api/collection): 생물 도감 목록과 내 수집 현황.
 // database/queries/collection.sql 의 3번 쿼리와 같다 (대표 작품 규칙은 리더보드와 같다: 일치율↓ 시간↑ 완료시각↑ 기록ID↑).
-// 수집 완료는 완성 그림이 저장된 대표 작품과 DB 공통 일치율 기준으로 판단한다.
+// 수집 완료는 완성 그림이 저장된 대표 작품과 DB 공통 완성 기준(일치율 80 이상 또는 색칠 90% 이상, is_drawing_complete)으로 판단한다.
 // 표: creature_profiles·creature_facts·creature_tips (migrations/007), creature_sources (migrations/011), drawings, play_records, user_artworks
 import { Router } from "express";
 import { requireUser } from "../auth.js";
@@ -11,7 +11,7 @@ export const collectionRoutes = Router();
 collectionRoutes.get("/", requireUser, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT d.drawing_id, d.title, p.slug, p.category, p.summary,
-            COALESCE(ra.similarity_score >= drawing_completion_score(), false) AS is_collected,
+            COALESCE(ra.is_complete, false) AS is_collected,
             ra.record_id AS representative_record_id,
             ra.image_key AS representative_image_key,
             ra.similarity_score AS best_score,

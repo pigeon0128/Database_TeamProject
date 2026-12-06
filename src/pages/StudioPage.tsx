@@ -40,7 +40,7 @@ const extras: { title: string; description: string; path: string; icon: ReactNod
   { title: "설정 및 방법", description: "단축키와 그리기 방법을 확인해요.", path: "/settings", icon: "⚙️", tone: "bg-slate-100" },
 ];
 
-/** 화실 레벨 규칙: 완성 작품(일치율 80% 이상) 1개 = 1 EXP, 레벨마다 EXP_PER_LEVEL 이 필요하다 (Lv. 1에서 시작) */
+/** 화실 레벨 규칙: 완성 작품(일치율 80% 이상 또는 색칠 90% 이상) 1개 = 1 EXP, 레벨마다 EXP_PER_LEVEL 이 필요하다 (Lv. 1에서 시작) */
 const EXP_PER_LEVEL = 5;
 function levelOf(summary: UserSummary | null) {
   const exp = summary?.completedArtworks ?? 0;

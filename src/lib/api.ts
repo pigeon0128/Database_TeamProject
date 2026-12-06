@@ -79,7 +79,7 @@ export type CreatureEntry = {
   tips: string[];
   /** 도감 정보의 출처 (DB creature_sources) */
   sources: { citation: string; url: string }[];
-  /** 완성 그림이 저장된 대표 작품의 일치율이 80% 이상이면 수집 완료 (server/completion.js) */
+  /** 완성 그림이 저장된 대표 작품이 일치율 80% 이상이거나 색칠 90% 이상이면 수집 완료 (DB is_drawing_complete, migrations/034) */
   collected: boolean;
   /** 대표 작품의 기록 ID */
   recordId: number | null;
@@ -171,13 +171,30 @@ export const api = {
   changePassword: (loginId: string, currentPassword: string, newPassword: string) =>
     request<{ ok: true }>("POST", "/auth/password", { loginId, currentPassword, newPassword }),
   drawings: () => request<{ drawings: Drawing[]; gradeLeaderboardEnabled?: boolean }>("GET", "/drawings"),
+  /**
+   * 그림마다 내 대표 작품 = 미리보기 그림 (완료해서 저장된 그림, 경로는 artworkUrl 로).
+   * complete: 일치율 80% 이상 또는 색칠 90% 이상으로 완성했는지. playedAt: 그 기록을 완료한 시각.
+   * lastPlayedAt: 이 그림을 마지막으로 완료한 시각 (미리보기로 고르지 않은 기록 포함)
+   */
+  myArtworks: () =>
+    request<{ artworks: { drawingId: number; imageKey: string; complete: boolean; playedAt: string; lastPlayedAt: string }[] }>("GET", "/drawings/mine"),
   /** 내 셀과 색칠하기 특수 브러쉬 목록 (순서대로, 산 것인지 함께) */
   specialBrushes: () => request<BrushState>("GET", "/brushes"),
   /** 특수 브러쉬를 셀로 산다. 셀이 부족하거나 이미 샀으면 400. 산 뒤의 셀과 목록을 돌려준다 */
   buyBrush: (slug: string) => request<BrushState>("POST", `/brushes/${encodeURIComponent(slug)}/purchase`),
-  /** image: 완성 그림 (PNG data URL). 이번 기록이 내 최고 기록일 때만 저장되고(isBest), 이전 최고 기록의 그림은 지워진다 */
-  savePlayRecord: (drawingId: number, similarityScore: number, durationMs: number, image: string | null) =>
-    request<{ recordId: number; playedAt: string; isBest: boolean; imageKey: string | null }>("POST", "/play-records", { drawingId, similarityScore, durationMs, image }),
+  /**
+   * fillPct: 흰 선이 아닌 구역 중 색칠한 비율 (0~100, 색칠할 수 없는 화면이면 null).
+   * image: 완성 그림 (PNG data URL). 이번 기록이 미리보기 그림이나 리더보드 최고 기록이 될 때만 저장된다.
+   * setPreview: 완성했을 때 미리보기를 이 그림으로 바꿀지 ("미리보기를 바꿀까요?" 에서 아니요면 false)
+   * isBest: 미리보기 그림(대표 작품)이 됐는지 (장면 미리보기·별·도감이 이 그림을 따른다)
+   * complete: 이번 기록이 완성 기준(점수 80 이상 또는 색칠 90% 이상)을 넘었는지
+   */
+  savePlayRecord: (drawingId: number, similarityScore: number, fillPct: number | null, durationMs: number, image: string | null, setPreview = true) =>
+    request<{ recordId: number; playedAt: string; isBest: boolean; complete: boolean; imageKey: string | null }>(
+      "POST",
+      "/play-records",
+      { drawingId, similarityScore, fillPct, durationMs, image, setPreview },
+    ),
   leaderboard: (drawingId: number, limit = 10, grade = 0) =>
     request<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null }>(
       "GET",

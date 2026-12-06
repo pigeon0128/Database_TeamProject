@@ -1,11 +1,12 @@
 -- 1. 사용자별 그림 수집 현황. $1: user_id
 SELECT
     d.drawing_id, d.chapter_id, d.title, d.reference_image_key, d.drawing_order,
-    COALESCE(ra.similarity_score >= drawing_completion_score(), false) AS is_collected,
+    COALESCE(ra.is_complete, false) AS is_collected,
     ra.image_key AS representative_image_key, ra.record_id AS representative_record_id,
-    ra.similarity_score AS best_score, ra.duration_ms AS best_duration_ms
+    top.similarity_score AS best_score, top.duration_ms AS best_duration_ms
 FROM drawings d JOIN chapters c USING (chapter_id)
 LEFT JOIN v_best_saved_artworks ra ON ra.drawing_id = d.drawing_id AND ra.user_id = $1
+LEFT JOIN v_top_saved_artworks top ON top.drawing_id = d.drawing_id AND top.user_id = $1
 WHERE NOT d.catalog_only
 ORDER BY c.chapter_order, d.drawing_order;
 
@@ -24,9 +25,9 @@ ORDER BY c.chapter_order;
 -- 3. 생물 도감과 사용자별 대표 작품. $1: user_id
 SELECT
     d.drawing_id, d.title, p.slug, p.category, p.summary,
-    COALESCE(ra.similarity_score >= drawing_completion_score(), false) AS is_collected,
+    COALESCE(ra.is_complete, false) AS is_collected,
     ra.record_id AS representative_record_id, ra.image_key AS representative_image_key,
-    ra.similarity_score AS best_score, ra.duration_ms AS best_duration_ms,
+    top.similarity_score AS best_score, top.duration_ms AS best_duration_ms,
     COALESCE((
         SELECT json_agg(json_build_object('label', f.label, 'content', f.content) ORDER BY f.fact_order)
         FROM creature_facts f WHERE f.drawing_id = d.drawing_id
@@ -41,4 +42,5 @@ SELECT
     ), '[]'::json) AS sources
 FROM creature_profiles p JOIN drawings d USING (drawing_id) JOIN chapters c USING (chapter_id)
 LEFT JOIN v_best_saved_artworks ra ON ra.drawing_id = d.drawing_id AND ra.user_id = $1
+LEFT JOIN v_top_saved_artworks top ON top.drawing_id = d.drawing_id AND top.user_id = $1
 ORDER BY c.chapter_order, d.drawing_order;

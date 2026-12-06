@@ -59,7 +59,8 @@ const KEEPALIVE_MAX_CHARS = 60000;
  *  - 그림이 바뀌면 1초 뒤에 저장하고, 화면을 나가거나 창을 닫을 때도 바로 저장한다. 다 지우면 저장된 그림도 지운다.
  *    바뀐 것이 없으면 다시 보내지 않는다.
  *  - 상점에 다녀온 경우(주소에 ?resume=1): 묻지 않고 바로 이어 그린다.
- *  - finish(): 다 그린 그림(기록으로 저장함)은 저장된 그림을 지우고 더는 저장하지 않는다.
+ *  - saveNow(): 기다리지 않고 바로 저장한다 (완료할 때. 완료해도 저장된 그림을 남겨 두어 이어 그릴 수 있게).
+ *  - finish(): 저장된 그림을 지우고 더는 저장하지 않는다 (지금은 쓰는 곳이 없다).
  * drawing: 지금 그림의 획 목록과, 저장된 그림으로 바꿀 때 쓰는 함수 (useDrawingTools 에서 받는다)
  * name: 캐릭터 이름처럼 그림과 같이 저장할 값
  */
@@ -174,5 +175,7 @@ export function useDrawingDraft(
     void Promise.allSettled(pendingWrites.current).then(() => api.deleteDraft(key)).catch(() => {});
   }, [key]);
 
-  return { pending, loaded, resume, startNew, finish };
+  const saveNow = useCallback(() => flush(), [flush]);
+
+  return { pending, loaded, resume, startNew, finish, saveNow };
 }

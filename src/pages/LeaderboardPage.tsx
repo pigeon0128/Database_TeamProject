@@ -2,13 +2,14 @@
 // 일치율이 높은 순, 같으면 빨리 그린 순. 내 기록이 10위 밖이면 표 아래에 따로 보여 준다. 데이터는 API 서버(server/)에서 받는다.
 // 기록마다 그린 그림이 있으면(user_artworks.image_key 경로의 파일) 썸네일로 보여 주고, 누르면 밑그림과 겹쳐 크게 본다.
 // 위쪽에서 "스토리 장면 그리기 / 도감 생물 그리기"를 고르고, 도감은 동물·식물·무생물별 이름 목록에서 그림을 고른다.
+// 스토리는 장면이 많아서 챕터 줄에서 챕터를 먼저 고르고, 그 아래 장면 줄에서 그 챕터의 장면만 골라 본다.
 // 순위표 오른쪽 위의 학년 버튼(전체 / 초등 1~6학년 / 중등 1~3학년)으로 학년별 순위를 고른다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import PageLayout from "../components/PageLayout";
 import { useAuth } from "../auth";
 import { CATEGORY_LABELS, localCreatureCatalog, type CreatureCategory } from "../data/creatures";
 import { findDrawingScene } from "../data/drawings";
-import { scenes, type Scene } from "../data/scenes";
+import { scenes, storyChapters, type Scene } from "../data/scenes";
 import { api, artworkUrl, type Drawing, type LeaderboardEntry } from "../lib/api";
 import { formatDate, formatDuration, formatScore } from "../lib/format";
 import { loadScenePreview } from "../lib/drawing/sceneAssets";
@@ -189,8 +190,79 @@ function Row({ entry, isMe, guideUrl, aspect, onOpen }: RowProps) {
   );
 }
 
+type StoryChapterGroup = { key: string; label: string; title: string; drawings: Drawing[] };
+
+/** 스토리 장면을 챕터별로 묶는다. 챕터 순서와 이름은 앱의 storyChapters를 따르고, 앱에 없는 장면은 DB 챕터로 묶는다 */
+function groupStoriesByChapter(stories: Drawing[]): StoryChapterGroup[] {
+  const groups = new Map<string, StoryChapterGroup & { order: number }>();
+  for (const d of stories) {
+    const appChapterId = findDrawingScene(d.id)?.chapter;
+    const appIndex = storyChapters.findIndex((c) => c.id === appChapterId);
+    const appChapter = appIndex >= 0 ? storyChapters[appIndex] : undefined;
+    const key = appChapter?.id ?? `db-${d.chapter.id}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = appChapter
+        ? { key, label: appChapter.label, title: appChapter.title, drawings: [], order: appIndex }
+        : { key, label: d.chapter.title, title: "", drawings: [], order: storyChapters.length + d.chapter.order };
+      groups.set(key, group);
+    }
+    group.drawings.push(d);
+  }
+  return [...groups.values()].sort((a, b) => a.order - b.order);
+}
+
 const pickButton = (active: boolean) =>
   `rounded-full px-4 py-2 text-sm font-bold shadow-sm transition ${active ? "bg-sky-deep text-white" : "bg-white/80 text-ink hover:bg-white"}`;
+
+/**
+ * 스토리 장면 고르기: 위 줄은 챕터, 아래 줄은 고른 챕터의 장면.
+ * 고른 챕터는 지금 보는 장면(?drawing=)에서 정해지고, 챕터를 누르면 그 챕터의 첫 장면으로 간다.
+ * 챕터가 하나뿐이면 챕터 줄은 숨긴다.
+ */
+function StoryPicker({ stories, selected, go }: { stories: Drawing[]; selected: Drawing | null; go: (d: Drawing | undefined) => void }) {
+  const groups = groupStoriesByChapter(stories);
+  const current = groups.find((g) => g.drawings.some((d) => d.id === selected?.id)) ?? groups[0];
+  if (!current) return null;
+
+  return (
+    <div className="space-y-3 rounded-3xl bg-white/60 p-3">
+      {groups.length > 1 && (
+        <>
+          <div className="flex items-start gap-2">
+            <span className="w-10 shrink-0 pt-2 text-sm font-black text-ink-muted">챕터</span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="챕터">
+              {groups.map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  aria-pressed={g.key === current.key}
+                  title={g.title || undefined}
+                  onClick={() => g.key !== current.key && go(g.drawings[0])}
+                  className={pickButton(g.key === current.key)}
+                >
+                  {g.label}
+                  {g.title && <span className="hidden font-semibold sm:inline"> {g.title}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-sky-haze" />
+        </>
+      )}
+      <div className="flex items-start gap-2">
+        <span className="w-10 shrink-0 pt-2 text-sm font-black text-ink-muted">장면</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={current.title ? `${current.label} ${current.title} 장면` : "장면"}>
+          {current.drawings.map((d) => (
+            <button key={d.id} type="button" aria-pressed={d.id === selected?.id} onClick={() => go(d)} className={pickButton(d.id === selected?.id)}>
+              {drawingTitle(d)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** 그림 고르기: 큰 버튼 두 개(스토리 / 도감)와 그 아래 그림 목록. 고른 그림은 주소(?drawing=)에 남는다 */
 function DrawingPicker({ drawings, selected }: { drawings: Drawing[]; selected: Drawing | null }) {
@@ -241,14 +313,7 @@ function DrawingPicker({ drawings, selected }: { drawings: Drawing[]; selected: 
           })}
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {stories.map((d) => (
-            <button key={d.id} type="button" aria-pressed={d.id === selected?.id} onClick={() => go(d)} className={pickButton(d.id === selected?.id)}>
-              <span className="opacity-70">{d.chapter.title} · </span>
-              {drawingTitle(d)}
-            </button>
-          ))}
-        </div>
+        <StoryPicker stories={stories} selected={selected} go={go} />
       )}
     </div>
   );
@@ -300,6 +365,7 @@ export default function LeaderboardPage() {
 
   const scene = selected ? findDrawingScene(selected.id) : undefined;
   const aspect = scene ? scene.width / scene.height : 4 / 3;
+  const sceneChapter = selected?.category === null ? storyChapters.find((c) => c.id === scene?.chapter) : undefined;
 
   // 그림 썸네일과 크게 보기에 깔 밑그림 (장면 고르기 화면과 같은 이미지)
   const [guideUrl, setGuideUrl] = useState<string | null>(null);
@@ -329,6 +395,11 @@ export default function LeaderboardPage() {
       <section className="rounded-3xl border border-white/90 bg-white/80 shadow-card">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-haze px-5 py-4">
           <div>
+            {sceneChapter && (
+              <p className="text-xs font-bold text-sky-deep">
+                {sceneChapter.label} · {sceneChapter.title}
+              </p>
+            )}
             <h2 className="text-lg font-black">{selected ? drawingTitle(selected) : "리더보드"}</h2>
             <p className="text-xs font-semibold text-ink-muted">{grade !== 0 && `${gradeLabel(grade)} · `}사람마다 최고 기록 1개 · 일치율이 높은 순, 같으면 빨리 그린 순</p>
           </div>

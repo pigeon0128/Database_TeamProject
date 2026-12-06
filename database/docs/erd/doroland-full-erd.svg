@@ -1,0 +1,619 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1125" viewBox="0 0 2000 1125">
+<defs><marker id="ref" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0.8 L9.6 5 L0 9.2 Z" fill="#5b6472"/></marker></defs>
+<rect width="2000" height="1125" fill="#ffffff"/>
+<text x="34" y="52" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="33" font-weight="800" fill="#16213a">DOROLAND / Full ERD</text>
+<text x="36" y="79" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="16" fill="#4b5563">PostgreSQL 18.6 · 035 | 테이블 24 · VIEW 8 · 물리 FK 30</text>
+<text x="1962" y="48" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="17" fill="#4b5563">DataGrip 네이티브 원본 기반 · 가로 레이아웃 편집본</text>
+<text x="1962" y="77" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15" fill="#4b5563">PK 기본키 · FK 외래키 · 화살표는 참조 대상 · U1/U2 동일 번호는 한 UNIQUE 제약</text>
+<rect x="34" y="92" width="434" height="250" rx="16" fill="#eef4fb" stroke="#d3e1f2" stroke-width="1.2"/>
+<text x="51" y="123" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#28496f">계정 및 설정</text>
+<rect x="34" y="354" width="434" height="454" rx="16" fill="#fbf4e9" stroke="#efdfc4" stroke-width="1.2"/>
+<text x="51" y="385" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#7f5217">상점 및 셀 거래</text>
+<rect x="490" y="92" width="645" height="293" rx="16" fill="#f3f2fb" stroke="#e0ddf3" stroke-width="1.2"/>
+<text x="507" y="123" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#433786">플레이 기록 및 작품</text>
+<rect x="490" y="397" width="645" height="411" rx="16" fill="#edf5f7" stroke="#d4e6ec" stroke-width="1.2"/>
+<text x="507" y="428" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#255b6b">마이룸 및 3D 수납</text>
+<rect x="1156" y="92" width="810" height="716" rx="16" fill="#edf6ef" stroke="#d3e8d8" stroke-width="1.2"/>
+<text x="1173" y="123" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#2a5a35">콘텐츠 및 도감</text>
+<rect x="34" y="820" width="1932" height="262" rx="16" fill="#f3f4f6" stroke="#e1e4e8" stroke-width="1.2"/>
+<text x="51" y="851" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#333d4b">VIEW 및 마이그레이션 관리</text>
+<g id="t-user_settings">
+<rect x="50" y="152" width="206" height="158" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="50" y="152" width="206" height="28" fill="#dbe7f5" stroke="#c9ced6" stroke-width="1"/>
+<text x="59" y="166.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#28496f">user_settings</text>
+<text x="248" y="192.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="207.34" y="192.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#28496f" letter-spacing="0.3">PK FK</text>
+<text x="59" y="192.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="248" y="207.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="59" y="207.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">brush_size</text>
+<text x="248" y="222.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">boolean</text>
+<text x="59" y="222.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">guide_visible</text>
+<text x="248" y="237.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="59" y="237.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">guide_opacity</text>
+<text x="248" y="252.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="59" y="252.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">smoothing</text>
+<text x="248" y="267.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="59" y="267.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">fade</text>
+<text x="248" y="282.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="59" y="282.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">updated_at</text>
+<text x="248" y="297.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">jsonb</text>
+<text x="59" y="297.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">shortcuts</text>
+</g>
+<g id="t-users">
+<rect x="278" y="152" width="175" height="128" fill="#ffffff" stroke="#28496f" stroke-width="2.4"/>
+<rect x="278" y="152" width="175" height="28" fill="#dbe7f5" stroke="#28496f" stroke-width="2.4"/>
+<text x="287" y="166.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#28496f">users</text>
+<text x="445" y="192.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="376.29" y="192.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#28496f" letter-spacing="0.3">PK</text>
+<text x="287" y="192.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="445" y="207.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(50)</text>
+<text x="376.29" y="207.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#28496f" letter-spacing="0.3">U1</text>
+<text x="287" y="207.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">nickname</text>
+<text x="445" y="222.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="287" y="222.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">created_at</text>
+<text x="445" y="237.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="287" y="237.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">password_hash</text>
+<text x="445" y="252.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="287" y="252.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">cells</text>
+<text x="445" y="267.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="287" y="267.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">grade</text>
+</g>
+<g id="t-special_brushes">
+<rect x="50" y="425" width="206" height="128" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="50" y="425" width="206" height="28" fill="#f2e3c9" stroke="#c9ced6" stroke-width="1"/>
+<text x="59" y="439.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#7f5217">special_brushes</text>
+<text x="248" y="465.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="179.29" y="465.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">PK</text>
+<text x="59" y="465.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">brush_id</text>
+<text x="248" y="480.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(20)</text>
+<text x="179.29" y="480.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">U2</text>
+<text x="59" y="480.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">slug</text>
+<text x="248" y="495.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(20)</text>
+<text x="59" y="495.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">name</text>
+<text x="248" y="510.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="59" y="510.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">price</text>
+<text x="248" y="525.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="179.29" y="525.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">U1</text>
+<text x="59" y="525.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">brush_order</text>
+<text x="248" y="540.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(20)</text>
+<text x="59" y="540.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">category</text>
+</g>
+<g id="t-user_brushes">
+<rect x="278" y="425" width="175" height="98" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="278" y="425" width="175" height="28" fill="#f2e3c9" stroke="#c9ced6" stroke-width="1"/>
+<text x="287" y="439.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#7f5217">user_brushes</text>
+<text x="445" y="465.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="393.12" y="465.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">PK FK</text>
+<text x="287" y="465.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="445" y="480.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="393.12" y="480.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">PK FK</text>
+<text x="287" y="480.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">brush_id</text>
+<text x="445" y="495.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="287" y="495.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">purchased_at</text>
+<text x="445" y="510.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="287" y="510.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">purchased_price</text>
+</g>
+<g id="t-ai_cell_jobs">
+<rect x="50" y="600" width="206" height="143" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="50" y="600" width="206" height="28" fill="#f2e3c9" stroke="#c9ced6" stroke-width="1"/>
+<text x="59" y="614.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#7f5217">ai_cell_jobs</text>
+<text x="248" y="640.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">uuid</text>
+<text x="207.34" y="640.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">PK</text>
+<text x="59" y="640.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">request_key</text>
+<text x="248" y="655.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="59" y="655.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">job_type</text>
+<text x="248" y="670.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="59" y="670.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">status</text>
+<text x="248" y="685.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="207.34" y="685.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">FK U1</text>
+<text x="59" y="685.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.3" font-weight="400" fill="#1f2937">debit_transaction_id</text>
+<text x="248" y="700.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="207.34" y="700.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">FK U2</text>
+<text x="59" y="700.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="9.8" font-weight="400" fill="#1f2937">refund_transaction_id</text>
+<text x="248" y="715.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="59" y="715.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">created_at</text>
+<text x="248" y="730.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="59" y="730.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">finished_at</text>
+</g>
+<g id="t-cell_transactions">
+<rect x="278" y="600" width="175" height="113" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="278" y="600" width="175" height="28" fill="#f2e3c9" stroke="#c9ced6" stroke-width="1"/>
+<text x="287" y="614.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#7f5217">cell_transactions</text>
+<text x="445" y="640.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="404.34" y="640.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">PK</text>
+<text x="287" y="640.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">transaction_id</text>
+<text x="445" y="655.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="404.34" y="655.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#7f5217" letter-spacing="0.3">FK</text>
+<text x="287" y="655.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="445" y="670.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="287" y="670.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">delta</text>
+<text x="445" y="685.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="287" y="685.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">transaction_type</text>
+<text x="445" y="700.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="287" y="700.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">created_at</text>
+</g>
+<g id="t-user_ai_artworks">
+<rect x="508" y="158" width="192" height="128" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="508" y="158" width="192" height="28" fill="#e5e2f6" stroke="#c9ced6" stroke-width="1"/>
+<text x="517" y="172.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#433786">user_ai_artworks</text>
+<text x="692" y="198.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="651.34" y="198.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">PK U1</text>
+<text x="517" y="198.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">ai_artwork_id</text>
+<text x="692" y="213.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="651.34" y="213.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">FK U1 U2</text>
+<text x="517" y="213.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="692" y="228.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="517" y="228.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">title</text>
+<text x="692" y="243.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="517" y="243.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">image_key</text>
+<text x="692" y="258.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="517" y="258.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">created_at</text>
+<text x="692" y="273.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">uuid</text>
+<text x="651.34" y="273.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">U2</text>
+<text x="517" y="273.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">source_image_id</text>
+</g>
+<g id="t-user_artworks">
+<rect x="716" y="158" width="190" height="98" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="716" y="158" width="190" height="28" fill="#e5e2f6" stroke="#c9ced6" stroke-width="1"/>
+<text x="725" y="172.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#433786">user_artworks</text>
+<text x="898" y="198.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="857.34" y="198.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">PK</text>
+<text x="725" y="198.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">artwork_id</text>
+<text x="898" y="213.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="857.34" y="213.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">FK U1</text>
+<text x="725" y="213.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">record_id</text>
+<text x="898" y="228.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="725" y="228.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">image_key</text>
+<text x="898" y="243.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="725" y="243.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">created_at</text>
+</g>
+<g id="t-user_drawing_previews">
+<rect x="748" y="280" width="158" height="83" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="748" y="280" width="158" height="28" fill="#e5e2f6" stroke="#c9ced6" stroke-width="1"/>
+<text x="757" y="294.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="11.9" font-weight="700" fill="#433786">user_drawing_previews</text>
+<text x="898" y="320.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="857.34" y="320.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">PK FK</text>
+<text x="757" y="320.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="898" y="335.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="857.34" y="335.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">PK FK</text>
+<text x="757" y="335.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="11.8" font-weight="700" fill="#1f2937">drawing_id</text>
+<text x="898" y="350.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="857.34" y="350.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">FK U1</text>
+<text x="757" y="350.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">record_id</text>
+</g>
+<g id="t-play_records">
+<rect x="924" y="158" width="192" height="143" fill="#ffffff" stroke="#433786" stroke-width="2.4"/>
+<rect x="924" y="158" width="192" height="28" fill="#e5e2f6" stroke="#433786" stroke-width="2.4"/>
+<text x="933" y="172.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#433786">play_records</text>
+<text x="1108" y="198.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1067.34" y="198.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">PK U1</text>
+<text x="933" y="198.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">record_id</text>
+<text x="1108" y="213.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1067.34" y="213.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">FK U1</text>
+<text x="933" y="213.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="1108" y="228.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1067.34" y="228.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#433786" letter-spacing="0.3">FK U1</text>
+<text x="933" y="228.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+<text x="1108" y="243.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric(5,2)</text>
+<text x="933" y="243.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="11.3" font-weight="400" fill="#1f2937">similarity_score</text>
+<text x="1108" y="258.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="933" y="258.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">duration_ms</text>
+<text x="1108" y="273.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="933" y="273.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">played_at</text>
+<text x="1108" y="288.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric(5,2)</text>
+<text x="933" y="288.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">fill_pct</text>
+</g>
+<g id="t-user_myrooms">
+<rect x="508" y="445" width="182" height="83" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="508" y="445" width="182" height="28" fill="#d9eaf0" stroke="#c9ced6" stroke-width="1"/>
+<text x="517" y="459.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#255b6b">user_myrooms</text>
+<text x="682" y="485.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="641.34" y="485.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">PK FK</text>
+<text x="517" y="485.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="682" y="500.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="517" y="500.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">revision</text>
+<text x="682" y="515.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="517" y="515.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">updated_at</text>
+</g>
+<g id="t-gallery_drawing_exhibits">
+<rect x="718" y="445" width="190" height="83" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="718" y="445" width="190" height="28" fill="#d9eaf0" stroke="#c9ced6" stroke-width="1"/>
+<text x="727" y="459.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#255b6b">gallery_drawing_exhibits</text>
+<text x="900" y="485.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="859.34" y="485.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">PK FK</text>
+<text x="727" y="485.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="900" y="500.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="859.34" y="500.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">PK FK</text>
+<text x="727" y="500.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">drawing_id</text>
+<text x="900" y="515.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="859.34" y="515.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">FK U1</text>
+<text x="727" y="515.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.4" font-weight="400" fill="#1f2937">witness_record_id</text>
+</g>
+<g id="t-user_stored_objects">
+<rect x="940" y="445" width="176" height="143" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="940" y="445" width="176" height="28" fill="#d9eaf0" stroke="#c9ced6" stroke-width="1"/>
+<text x="949" y="459.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="14.8" font-weight="700" fill="#255b6b">user_stored_objects</text>
+<text x="1108" y="485.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1067.34" y="485.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">PK U1</text>
+<text x="949" y="485.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">object_id</text>
+<text x="1108" y="500.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1067.34" y="500.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">FK U1</text>
+<text x="949" y="500.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="1108" y="515.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="949" y="515.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">name</text>
+<text x="1108" y="530.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="949" y="530.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">source_model</text>
+<text x="1108" y="545.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="949" y="545.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">thumbnail</text>
+<text x="1108" y="560.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">jsonb</text>
+<text x="949" y="560.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">spec</text>
+<text x="1108" y="575.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="949" y="575.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">created_at</text>
+</g>
+<g id="t-myroom_placements">
+<rect x="718" y="556" width="200" height="233" fill="#ffffff" stroke="#255b6b" stroke-width="2.4"/>
+<rect x="718" y="556" width="200" height="28" fill="#d9eaf0" stroke="#255b6b" stroke-width="2.4"/>
+<text x="727" y="570.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#255b6b">myroom_placements</text>
+<text x="910" y="596.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="841.29" y="596.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">PK FK U1</text>
+<text x="727" y="596.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="910" y="611.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(64)</text>
+<text x="841.29" y="611.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">PK</text>
+<text x="727" y="611.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">placement_id</text>
+<text x="910" y="626.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="841.29" y="626.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">U1</text>
+<text x="727" y="626.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.5" font-weight="400" fill="#1f2937">position_order</text>
+<text x="910" y="641.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="727" y="641.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">object_type</text>
+<text x="910" y="656.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric</text>
+<text x="727" y="656.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">x</text>
+<text x="910" y="671.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric</text>
+<text x="727" y="671.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">y</text>
+<text x="910" y="686.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric</text>
+<text x="727" y="686.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">z</text>
+<text x="910" y="701.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric</text>
+<text x="727" y="701.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">rotation</text>
+<text x="910" y="716.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric</text>
+<text x="727" y="716.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">scale</text>
+<text x="910" y="731.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="727" y="731.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">wall</text>
+<text x="910" y="746.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="841.29" y="746.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">FK</text>
+<text x="727" y="746.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+<text x="910" y="761.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="841.29" y="761.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">FK</text>
+<text x="727" y="761.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">ai_artwork_id</text>
+<text x="910" y="776.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="841.29" y="776.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">FK</text>
+<text x="727" y="776.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="11.0" font-weight="400" fill="#1f2937">stored_object_id</text>
+</g>
+<g id="t-myroom_legacy_layouts">
+<rect x="508" y="650" width="182" height="83" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="508" y="650" width="182" height="28" fill="#d9eaf0" stroke="#c9ced6" stroke-width="1"/>
+<text x="517" y="664.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="13.9" font-weight="700" fill="#255b6b">myroom_legacy_layouts</text>
+<text x="682" y="690.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="641.34" y="690.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#255b6b" letter-spacing="0.3">PK FK</text>
+<text x="517" y="690.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="682" y="705.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">jsonb</text>
+<text x="517" y="705.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">layout</text>
+<text x="682" y="720.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="517" y="720.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">migration_sqlstate</text>
+</g>
+<g id="t-drawings">
+<rect x="1176" y="158" width="235" height="143" fill="#ffffff" stroke="#2a5a35" stroke-width="2.4"/>
+<rect x="1176" y="158" width="235" height="28" fill="#dcebdf" stroke="#2a5a35" stroke-width="2.4"/>
+<text x="1185" y="172.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">drawings</text>
+<text x="1403" y="198.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1356.73" y="198.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK</text>
+<text x="1185" y="198.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">drawing_id</text>
+<text x="1403" y="213.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1356.73" y="213.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">FK U2</text>
+<text x="1185" y="213.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">chapter_id</text>
+<text x="1403" y="228.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(100)</text>
+<text x="1185" y="228.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">title</text>
+<text x="1403" y="243.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1185" y="243.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">reference_image_key</text>
+<text x="1403" y="258.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="1356.73" y="258.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">U2</text>
+<text x="1185" y="258.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_order</text>
+<text x="1403" y="273.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1356.73" y="273.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">U1</text>
+<text x="1185" y="273.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_code</text>
+<text x="1403" y="288.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">boolean</text>
+<text x="1185" y="288.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">catalog_only</text>
+</g>
+<g id="t-drawing_targets">
+<rect x="1438" y="158" width="235" height="83" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1438" y="158" width="235" height="28" fill="#dcebdf" stroke="#c9ced6" stroke-width="1"/>
+<text x="1447" y="172.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">drawing_targets</text>
+<text x="1665" y="198.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(100)</text>
+<text x="1590.68" y="198.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK</text>
+<text x="1447" y="198.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">target_code</text>
+<text x="1665" y="213.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1447" y="213.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">target_type</text>
+<text x="1665" y="228.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1590.68" y="228.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">FK U1</text>
+<text x="1447" y="228.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+</g>
+<g id="t-drawing_drafts">
+<rect x="1700" y="158" width="240" height="113" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1700" y="158" width="240" height="28" fill="#dcebdf" stroke="#c9ced6" stroke-width="1"/>
+<text x="1709" y="172.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">drawing_drafts</text>
+<text x="1932" y="198.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1857.68" y="198.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK FK</text>
+<text x="1709" y="198.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">user_id</text>
+<text x="1932" y="213.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(100)</text>
+<text x="1857.68" y="213.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK FK</text>
+<text x="1709" y="213.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">draft_key</text>
+<text x="1932" y="228.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">jsonb</text>
+<text x="1709" y="228.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">strokes</text>
+<text x="1932" y="243.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(20)</text>
+<text x="1709" y="243.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">name</text>
+<text x="1932" y="258.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="1709" y="258.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">saved_at</text>
+</g>
+<g id="t-creature_profiles">
+<rect x="1176" y="385" width="235" height="98" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1176" y="385" width="235" height="28" fill="#dcebdf" stroke="#c9ced6" stroke-width="1"/>
+<text x="1185" y="399.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">creature_profiles</text>
+<text x="1403" y="425.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1334.29" y="425.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK FK</text>
+<text x="1185" y="425.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">drawing_id</text>
+<text x="1403" y="440.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(40)</text>
+<text x="1334.29" y="440.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">U1</text>
+<text x="1185" y="440.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">slug</text>
+<text x="1403" y="455.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(10)</text>
+<text x="1185" y="455.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">category</text>
+<text x="1403" y="470.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1185" y="470.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">summary</text>
+</g>
+<g id="t-chapters">
+<rect x="1438" y="385" width="235" height="98" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1438" y="385" width="235" height="28" fill="#dcebdf" stroke="#c9ced6" stroke-width="1"/>
+<text x="1447" y="399.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">chapters</text>
+<text x="1665" y="425.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1618.73" y="425.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK</text>
+<text x="1447" y="425.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">chapter_id</text>
+<text x="1665" y="440.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(100)</text>
+<text x="1447" y="440.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">title</text>
+<text x="1665" y="455.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="1618.73" y="455.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">U2</text>
+<text x="1447" y="455.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">chapter_order</text>
+<text x="1665" y="470.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1618.73" y="470.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">U1</text>
+<text x="1447" y="470.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">chapter_code</text>
+</g>
+<g id="t-creature_facts">
+<rect x="1700" y="385" width="240" height="98" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1700" y="385" width="240" height="28" fill="#dcebdf" stroke="#c9ced6" stroke-width="1"/>
+<text x="1709" y="399.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">creature_facts</text>
+<text x="1932" y="425.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1880.12" y="425.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK FK</text>
+<text x="1709" y="425.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">drawing_id</text>
+<text x="1932" y="440.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="1880.12" y="440.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK</text>
+<text x="1709" y="440.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">fact_order</text>
+<text x="1932" y="455.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(20)</text>
+<text x="1709" y="455.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">label</text>
+<text x="1932" y="470.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1709" y="470.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">content</text>
+</g>
+<g id="t-creature_tips">
+<rect x="1176" y="586" width="235" height="83" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1176" y="586" width="235" height="28" fill="#dcebdf" stroke="#c9ced6" stroke-width="1"/>
+<text x="1185" y="600.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">creature_tips</text>
+<text x="1403" y="626.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1351.12" y="626.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK FK</text>
+<text x="1185" y="626.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">drawing_id</text>
+<text x="1403" y="641.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="1351.12" y="641.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK</text>
+<text x="1185" y="641.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">tip_order</text>
+<text x="1403" y="656.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1185" y="656.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">content</text>
+</g>
+<g id="t-creature_sources">
+<rect x="1438" y="586" width="235" height="98" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1438" y="586" width="235" height="28" fill="#dcebdf" stroke="#c9ced6" stroke-width="1"/>
+<text x="1447" y="600.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#2a5a35">creature_sources</text>
+<text x="1665" y="626.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1613.12" y="626.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK FK</text>
+<text x="1447" y="626.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">drawing_id</text>
+<text x="1665" y="641.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="1613.12" y="641.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#2a5a35" letter-spacing="0.3">PK</text>
+<text x="1447" y="641.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">source_order</text>
+<text x="1665" y="656.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1447" y="656.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">citation</text>
+<text x="1665" y="671.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1447" y="671.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">url</text>
+</g>
+<g id="t-v_best_attempts">
+<rect x="50.0" y="866" width="202.22222222222223" height="158" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="50.0" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="59.0" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#333d4b">v_best_attempts</text>
+<text x="243.22222222222223" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="244.22222222222223" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="59.0" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">record_id</text>
+<text x="244.22222222222223" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="59.0" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="244.22222222222223" y="936.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="59.0" y="936.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+<text x="244.22222222222223" y="951.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="59.0" y="951.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">grade</text>
+<text x="244.22222222222223" y="966.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(50)</text>
+<text x="59.0" y="966.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">nickname</text>
+<text x="244.22222222222223" y="981.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric(5,2)</text>
+<text x="59.0" y="981.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.5" font-weight="400" fill="#1f2937">similarity_score</text>
+<text x="244.22222222222223" y="996.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="59.0" y="996.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">duration_ms</text>
+<text x="244.22222222222223" y="1011.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="59.0" y="1011.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">played_at</text>
+</g>
+<g id="t-v_best_saved_artworks">
+<rect x="262.22222222222223" y="866" width="202.22222222222223" height="158" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="262.22222222222223" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="271.22222222222223" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#333d4b">v_best_saved_artworks</text>
+<text x="455.44444444444446" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="456.44444444444446" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="271.22222222222223" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">record_id</text>
+<text x="456.44444444444446" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="271.22222222222223" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="456.44444444444446" y="936.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="271.22222222222223" y="936.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+<text x="456.44444444444446" y="951.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric(5,2)</text>
+<text x="271.22222222222223" y="951.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.5" font-weight="400" fill="#1f2937">similarity_score</text>
+<text x="456.44444444444446" y="966.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="271.22222222222223" y="966.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">duration_ms</text>
+<text x="456.44444444444446" y="981.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="271.22222222222223" y="981.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">played_at</text>
+<text x="456.44444444444446" y="996.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="271.22222222222223" y="996.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">image_key</text>
+<text x="456.44444444444446" y="1011.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">boolean</text>
+<text x="271.22222222222223" y="1011.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">is_complete</text>
+</g>
+<g id="t-v_top_saved_artworks">
+<rect x="474.44444444444446" y="866" width="202.22222222222223" height="143" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="474.44444444444446" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="483.44444444444446" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="13.4" font-weight="700" fill="#333d4b">v_top_saved_artworks</text>
+<text x="667.6666666666667" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="668.6666666666667" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="483.44444444444446" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">record_id</text>
+<text x="668.6666666666667" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="483.44444444444446" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="668.6666666666667" y="936.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="483.44444444444446" y="936.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+<text x="668.6666666666667" y="951.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric(5,2)</text>
+<text x="483.44444444444446" y="951.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.5" font-weight="400" fill="#1f2937">similarity_score</text>
+<text x="668.6666666666667" y="966.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="483.44444444444446" y="966.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">duration_ms</text>
+<text x="668.6666666666667" y="981.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="483.44444444444446" y="981.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">played_at</text>
+<text x="668.6666666666667" y="996.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="483.44444444444446" y="996.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">image_key</text>
+</g>
+<g id="t-v_completed_drawings">
+<rect x="686.6666666666667" y="866" width="202.22222222222223" height="68" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="686.6666666666667" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="695.6666666666667" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="13.4" font-weight="700" fill="#333d4b">v_completed_drawings</text>
+<text x="879.8888888888889" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="880.8888888888889" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="695.6666666666667" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="880.8888888888889" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="695.6666666666667" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+</g>
+<g id="t-v_grade_leaderboard">
+<rect x="898.8888888888889" y="866" width="202.22222222222223" height="188" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="898.8888888888889" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="907.8888888888889" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="14.1" font-weight="700" fill="#333d4b">v_grade_leaderboard</text>
+<text x="1092.111111111111" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="1093.111111111111" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="907.8888888888889" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">record_id</text>
+<text x="1093.111111111111" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="907.8888888888889" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="1093.111111111111" y="936.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="907.8888888888889" y="936.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+<text x="1093.111111111111" y="951.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">smallint</text>
+<text x="907.8888888888889" y="951.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">grade</text>
+<text x="1093.111111111111" y="966.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar(50)</text>
+<text x="907.8888888888889" y="966.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">nickname</text>
+<text x="1093.111111111111" y="981.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">numeric(5,2)</text>
+<text x="907.8888888888889" y="981.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.5" font-weight="400" fill="#1f2937">similarity_score</text>
+<text x="1093.111111111111" y="996.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="907.8888888888889" y="996.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">duration_ms</text>
+<text x="1093.111111111111" y="1011.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="907.8888888888889" y="1011.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">played_at</text>
+<text x="1093.111111111111" y="1026.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="907.8888888888889" y="1026.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">image_key</text>
+<text x="1093.111111111111" y="1041.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="907.8888888888889" y="1041.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">grade_ranking</text>
+</g>
+<g id="t-v_gallery_artworks">
+<rect x="1111.111111111111" y="866" width="202.22222222222223" height="173" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1111.111111111111" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="1120.111111111111" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="14.9" font-weight="700" fill="#333d4b">v_gallery_artworks</text>
+<text x="1304.3333333333333" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="1305.3333333333333" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1120.111111111111" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="1305.3333333333333" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1120.111111111111" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_id</text>
+<text x="1305.3333333333333" y="936.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1120.111111111111" y="936.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">ai_artwork_id</text>
+<text x="1305.3333333333333" y="951.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar</text>
+<text x="1120.111111111111" y="951.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">title</text>
+<text x="1305.3333333333333" y="966.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">varchar</text>
+<text x="1120.111111111111" y="966.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">slug</text>
+<text x="1305.3333333333333" y="981.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1120.111111111111" y="981.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">kind</text>
+<text x="1305.3333333333333" y="996.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1120.111111111111" y="996.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">image_key</text>
+<text x="1305.3333333333333" y="1011.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1120.111111111111" y="1011.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">chapter_id</text>
+<text x="1305.3333333333333" y="1026.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="1120.111111111111" y="1026.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">drawing_order</text>
+</g>
+<g id="t-v_myroom_placement_layout">
+<rect x="1323.3333333333335" y="866" width="202.22222222222223" height="68" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1323.3333333333335" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="1332.3333333333335" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.7" font-weight="700" fill="#333d4b">v_myroom_placement_layout</text>
+<text x="1516.5555555555557" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="1517.5555555555557" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1332.3333333333335" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="1517.5555555555557" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">jsonb</text>
+<text x="1332.3333333333335" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">layout</text>
+</g>
+<g id="t-v_myroom_state">
+<rect x="1535.5555555555557" y="866" width="202.22222222222223" height="98" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1535.5555555555557" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="1544.5555555555557" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#333d4b">v_myroom_state</text>
+<text x="1728.7777777777778" y="880.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" fill="#6b7280">VIEW</text>
+<text x="1729.7777777777778" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">bigint</text>
+<text x="1544.5555555555557" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">user_id</text>
+<text x="1729.7777777777778" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">integer</text>
+<text x="1544.5555555555557" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">revision</text>
+<text x="1729.7777777777778" y="936.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="1544.5555555555557" y="936.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">updated_at</text>
+<text x="1729.7777777777778" y="951.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">jsonb</text>
+<text x="1544.5555555555557" y="951.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">layout</text>
+</g>
+<g id="t-schema_migrations">
+<rect x="1747.7777777777778" y="866" width="202.22222222222223" height="68" fill="#ffffff" stroke="#c9ced6" stroke-width="1"/>
+<rect x="1747.7777777777778" y="866" width="202.22222222222223" height="28" fill="#e6e8ec" stroke="#c9ced6" stroke-width="1"/>
+<text x="1756.7777777777778" y="880.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="15.5" font-weight="700" fill="#333d4b">schema_migrations</text>
+<text x="1942.0" y="906.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">text</text>
+<text x="1912.56" y="906.5" dominant-baseline="central" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="8.6" font-weight="700" fill="#333d4b" letter-spacing="0.3">PK</text>
+<text x="1756.7777777777778" y="906.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="700" fill="#1f2937">filename</text>
+<text x="1942.0" y="921.5" dominant-baseline="central" text-anchor="end" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="10.2" fill="#6b7280">timestamptz</text>
+<text x="1756.7777777777778" y="921.5" dominant-baseline="central" font-family="Consolas, 'D2Coding', 'Courier New', monospace" font-size="12.6" font-weight="400" fill="#1f2937">applied_at</text>
+</g>
+<path d="M 256.0 192.5 L 278.0 192.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 365.0 425.0 L 365.0 280.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 278.0 480.5 L 256.0 480.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 453.0 655.5 L 466.0 655.5 L 466.0 262.0 L 453.0 262.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 256.0 685.5 L 278.0 685.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 256.0 700.5 L 278.0 700.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1716.0 158.0 L 1716.0 100.0 L 404.0 100.0 L 404.0 152.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1116.0 500.5 L 1127.0 500.5 L 1127.0 130.0 L 418.0 130.0 L 418.0 152.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 964.0 158.0 L 964.0 138.0 L 432.0 138.0 L 432.0 152.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 690.0 460.0 L 708.0 460.0 L 708.0 145.0 L 446.0 145.0 L 446.0 152.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 508.0 213.5 L 453.0 213.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 906.0 213.5 L 924.0 213.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 830.0 280.0 L 830.0 256.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 906.0 300.0 L 924.0 300.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1116.0 228.5 L 1176.0 228.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 718.0 485.5 L 690.0 485.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 735.0 445.0 L 735.0 256.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 908.0 500.5 L 930.0 500.5 L 930.0 301.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 600.0 650.0 L 600.0 528.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 718.0 596.5 L 675.0 596.5 L 675.0 528.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 812.0 556.0 L 812.0 528.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 718.0 761.5 L 496.0 761.5 L 496.0 312.0 L 522.0 312.0 L 522.0 286.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 918.0 776.5 L 928.0 776.5 L 928.0 570.0 L 940.0 570.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1438.0 228.5 L 1411.0 228.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1700.0 213.5 L 1673.0 213.5" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1411.0 285.0 L 1456.0 285.0 L 1456.0 385.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1292.0 385.0 L 1292.0 301.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1760.0 483.0 L 1760.0 504.0 L 1396.0 504.0 L 1396.0 483.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1292.0 586.0 L 1292.0 483.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<path d="M 1470.0 586.0 L 1470.0 526.0 L 1378.0 526.0 L 1378.0 483.0" fill="none" stroke="#5b6472" stroke-width="1.35" stroke-linejoin="round" marker-end="url(#ref)"/>
+<text x="36" y="1104" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" fill="#4b5563">전체 컬럼과 타입 · FK 연결선의 정확한 제약 정의는 편집본 및 검증표에 수록</text>
+<text x="1962" y="1104" text-anchor="end" font-family="'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#4b5563">16:9</text>
+</svg>

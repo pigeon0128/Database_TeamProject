@@ -25,14 +25,20 @@ export function SubmissionDialog({ submission, sceneTitle, drawingId, back, onRe
           {formatScore(submission.score)}
           <span className="ml-1 text-xl font-bold text-ink-muted">점</span>
         </p>
-        <p className="mt-1 text-sm font-bold text-ink-muted">⏱ {formatDuration(submission.durationMs)}</p>
+        <p className="mt-1 text-sm font-bold text-ink-muted">
+          ⏱ {formatDuration(submission.durationMs)}
+          {submission.fillPct !== null && <> · 🎨 색칠 {Math.floor(submission.fillPct)}%</>}
+        </p>
 
         {submission.status === "saving" && <p className="mt-5 text-sm font-bold text-ink-muted">기록을 저장하는 중…</p>}
+        {submission.status === "saved" && submission.complete && (
+          <p className="mt-5 text-base font-extrabold text-emerald-600">완성했어요! 🎉</p>
+        )}
         {submission.status === "saved" &&
           (submission.isBest ? (
-            <p className="mt-5 text-base font-extrabold text-emerald-600">내 최고 기록이에요! 그림도 저장했어요 🎉</p>
+            <p className={`${submission.complete ? "mt-1" : "mt-5"} text-sm font-bold text-emerald-600`}>미리보기가 이 그림으로 바뀌었어요. 그림도 저장했어요.</p>
           ) : (
-            <p className="mt-5 text-sm font-bold text-ink-muted">기록이 저장됐어요. 최고 기록보다 낮아서 그림은 최고 기록 그림을 그대로 둬요.</p>
+            <p className={`${submission.complete ? "mt-1" : "mt-5"} text-sm font-bold text-ink-muted`}>기록이 저장됐어요. 미리보기와 별은 이전 그림 그대로예요.</p>
           ))}
         {submission.status === "error" && (
           <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600">
